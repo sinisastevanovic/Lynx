@@ -74,6 +74,14 @@ public:
 
         AmbientOcclusionSettings& occlusion = engine.GetRenderer().GetAmbientOcclusionSettings();
         occlusion.Enabled = settings.Parameter("AO", occlusion.Enabled ? 1.0 : 0.0) > 0.0;
+
+        // ContactShadows=0 leaves the sun's fine shadows out, ContactShadowsEverywhere=1 draws them
+        // in a scene without grass too, ContactShadowSteps and ContactShadowReach set how they are found.
+        SunContactSettings& contact = engine.GetRenderer().GetSunContactSettings();
+        contact.Enabled = settings.Parameter("ContactShadows", contact.Enabled ? 1.0 : 0.0) > 0.0;
+        contact.Everywhere = settings.Parameter("ContactShadowsEverywhere", contact.Everywhere ? 1.0 : 0.0) > 0.0;
+        contact.Steps = static_cast<uint32_t>(std::clamp(settings.Parameter("ContactShadowSteps", static_cast<double>(contact.Steps)), 1.0, 64.0));
+        contact.Reach = static_cast<float>(settings.Parameter("ContactShadowReach", contact.Reach));
         occlusion.Radius = static_cast<float>(settings.Parameter("AoRadius", occlusion.Radius));
         occlusion.Quality = static_cast<AmbientOcclusionQuality>(std::clamp(static_cast<int>(settings.Parameter("AoQuality", static_cast<double>(occlusion.Quality))), 0, 3));
         occlusion.SmoothingRounds = static_cast<uint32_t>(std::clamp(static_cast<int>(settings.Parameter("AoSmooth", occlusion.SmoothingRounds)), 0, 3));

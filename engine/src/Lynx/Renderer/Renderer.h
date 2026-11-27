@@ -172,6 +172,7 @@ namespace Lynx
         TemporalSettings& GetTemporalSettings() { return m_TemporalSettings; }
         const TemporalSettings& GetTemporalSettings() const { return m_TemporalSettings; }
 
+        SunContactSettings& GetSunContactSettings() { return m_SunContactSettings; }
         AmbientOcclusionSettings& GetAmbientOcclusionSettings() { return m_AmbientOcclusionSettings; }
         const AmbientOcclusionSettings& GetAmbientOcclusionSettings() const { return m_AmbientOcclusionSettings; }
 
@@ -238,6 +239,7 @@ namespace Lynx
 
         TemporalSettings m_TemporalSettings;
         AmbientOcclusionSettings m_AmbientOcclusionSettings;
+        SunContactSettings m_SunContactSettings;
 
         // What ShowTexturePreview asked for since the last frame was drawn, and where the texture
         // table has the pictures the last frame drew, by their keys.

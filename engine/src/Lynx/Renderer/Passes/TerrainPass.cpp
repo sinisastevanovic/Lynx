@@ -21,9 +21,10 @@ namespace Lynx
             ViewMode Mode;
             uint32_t IsSeenBySun;
             uint32_t AmbientOcclusionTexture;
+            uint32_t SunContactTexture;
 
             // Slang pads push constants to a multiple of their largest member, here the matrix's 16 bytes.
-            std::array<uint32_t, 3> Padding;
+            std::array<uint32_t, 2> Padding;
         };
     }
 
@@ -165,6 +166,8 @@ namespace Lynx
                 resources.Sample(renderData.SkyReflection);
             if (renderData.SceneOcclusion)
                 resources.Sample(renderData.SceneOcclusion);
+            if (renderData.SunContact)
+                resources.Sample(renderData.SunContact);
         }
         return true;
     }
@@ -185,6 +188,7 @@ namespace Lynx
         push.Mode = renderData.Viewing.Mode;
         push.IsSeenBySun = isShadow ? 1 : 0;
         push.AmbientOcclusionTexture = renderData.SceneOcclusionIndex;
+        push.SunContactTexture = renderData.SunContactIndex;
         if (isShadow)
             push.SunViewProjection = renderData.ClipCascadeViewProjection[m_Cascade];
         m_Vulkan->Shared->Push(commands, push);

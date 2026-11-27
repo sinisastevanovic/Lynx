@@ -28,7 +28,7 @@ namespace Lynx
             uint32_t Rows;
             uint32_t IsFar;
             uint32_t DrawsDepthAlone;
-            uint32_t Padding;
+            uint32_t SunContactTexture;
         };
     }
 
@@ -142,6 +142,8 @@ namespace Lynx
                 resources.Sample(renderData.SkyReflection);
             if (renderData.SceneOcclusion)
                 resources.Sample(renderData.SceneOcclusion);
+            if (renderData.SunContact)
+                resources.Sample(renderData.SunContact);
         }
         return resources.DepthTarget != nullptr;
     }
@@ -165,6 +167,7 @@ namespace Lynx
         push.Mode = renderData.Viewing.Mode;
         push.AmbientOcclusionTexture = renderData.SceneOcclusionIndex;
         push.DrawsDepthAlone = m_Step == GrassPassStep::Depth ? 1 : 0;
+        push.SunContactTexture = renderData.SunContactIndex;
 
         // The near blades, then the far ones: a draw command each, whose count the compute shader set.
         const uint32_t commandSize = sizeof(vk::DrawIndexedIndirectCommand);

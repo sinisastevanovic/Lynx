@@ -26,6 +26,9 @@ public struct StandardConstants
 
     // Where the texture table has how open every pixel is to the sky, see openToSkyAt.
     public uint ambientOcclusionTexture;
+
+    // And how much of the sun reaches it past what stands right next to it, see openToSunAt.
+    public uint sunContactTexture;
 };
 
 // Has to match ViewMode in ViewMode.h.
@@ -374,6 +377,10 @@ public struct LitSurface
     // How much of the sky the place sees past what stands around it, from 0 to 1, see openToSkyAt.
     public float openToSky;
 
+    // How much of the sun reaches the place past what stands right next to it, from 0 to 1, see
+    // openToSunAt: the shadows that are too fine for the shadow maps.
+    public float openToSun;
+
     // The three below are for leaves and needles, see foliageSurface. solidSurface sets them for
     // everything else.
     //
@@ -399,6 +406,7 @@ public LitSurface solidSurface(float3 normal)
     surface.metallic = 0.0;
     surface.roughness = 1.0;
     surface.openToSky = 1.0;
+    surface.openToSun = 1.0;
     surface.diffuseNormal = normal;
     surface.lightThrough = float3(0.0, 0.0, 0.0);
     surface.openInCrown = 1.0;
@@ -478,6 +486,16 @@ public float openToSkyAt(uint texture, float2 pixel)
     return textures[texture].Load(int3(int2(pixel), 0)).r;
 }
 
+// How much of the sun reaches the surface at a pixel past what stands right next to it, which
+// SunContactPass finds in the depth buffer before anything is lit. texture is where the texture
+// table has its picture. What is see-through is not in the depth buffer and takes itself as open.
+public float openToSunAt(uint texture, float2 pixel)
+{
+    if (texture == noSceneOcclusion)
+        return 1.0;
+    return textures[texture].Load(int3(int2(pixel), 0)).r;
+}
+
 // What a surface in a corner gets of the sky's light. Less than in the open, but more than the share
 // of the sky it sees: the surfaces that hide the sky from it are lit too and throw light back, the
 // more the lighter they are. Taken to be of the surface's own colour, which is mostly right for what
@@ -531,6 +549,10 @@ public float3 lightOn(LitSurface surface, float2 pixel)
     // side, a leaf would lie in the shadow it casts itself.
     float3 shadowNormal = dot(surface.faceNormal, toLight) < 0.0 && letsLightThrough ? -surface.faceNormal : surface.faceNormal;
     float visibility = nDotL > 0.0 || letsLightThrough ? sunVisibility(surface.position, shadowNormal, pixel) : 0.0;
+
+    // Only where something was found: a frame without those shadows is lit exactly as before them.
+    if (surface.openToSun < 1.0)
+        visibility *= surface.openToSun;
 
     // The sun as it arrives through the air: dimmer and redder the lower it stands.
     float3 sunLight = (diffuseShare * surface.albedo / pi + specular) * sunlightOnGround() * nDotL * visibility;
@@ -720,6 +742,7 @@ float4 shadedFragment(StandardConstants constants, StandardVaryings input, bool 
     surface.metallic = metallic;
     surface.roughness = roughness;
     surface.openToSky = openToSkyAt(constants.ambientOcclusionTexture, input.position.xy);
+    surface.openToSun = openToSunAt(constants.sunContactTexture, input.position.xy);
     if (crown.w > 0.0)
         surface = foliageSurface(surface, crown);
     if (isLightingOnly)

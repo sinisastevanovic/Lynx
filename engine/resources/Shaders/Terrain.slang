@@ -46,6 +46,9 @@ struct TerrainConstants
 
     // Where the texture table has how open every pixel is to the sky, see openToSkyAt.
     uint ambientOcclusionTexture;
+
+    // And how much of the sun reaches it past what stands right next to it, see openToSunAt.
+    uint sunContactTexture;
 };
 [vk::push_constant] ConstantBuffer<TerrainConstants> constants;
 
@@ -317,6 +320,7 @@ float4 terrainColour(TerrainVaryings input)
     if (constants.viewMode == viewLightingOnly)
         surface = inLightAlone(surface);
     surface.openToSky = openToSkyAt(constants.ambientOcclusionTexture, input.position.xy);
+    surface.openToSun = openToSunAt(constants.sunContactTexture, input.position.xy);
     return float4(lightOn(surface, input.position.xy), 1.0);
 }
 

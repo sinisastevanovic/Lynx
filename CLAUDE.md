@@ -335,14 +335,14 @@ build\bin\Debug\LynxSandboxGame.exe
   culling and ambient occlusion have used the depth of what is solid, "Grass" the colour where the
   depth is equal, so no blade is lit that is hidden. A blade is lit through `lightOn` like foliage:
   light passes through, its normal is turned towards the ground's, its shadow is looked up as the
-  ground's, and it is darker towards its foot, more under a low sun (`amongBlades`), in place of the shadow the blades around it would cast. The wind leans it in the gusts that move the trees
+  ground's, and the blades shade each other through the contact shadows below. Those see only the blades in front, so a blade is also a little darker towards its foot, more under a low sun (`amongBlades`), and deeper in a frame without contact shadows. The wind leans it in the gusts that move the trees
   (`tipDirection`). The terrain shader draws ground that grass grows on in the grass's colour, dark
   close by and like a meadow from afar, with the lights and darks of its own texture kept, so that the ground does not show between blades and no line
-  shows where they end. Grass casts no shadow, is not in the wireframe view, and a view without
+  shows where they end. Grass is in no shadow map, is not in the wireframe view, and a view without
   perspective does not thin it. A frame makes at most 4 million blades.
   The Meadow benchmark walks through the forest at eye height (`CameraAboveGround=<units>` keeps a
   benchmark's camera that high over the terrain): `GrassBlades=<blades a square unit>`,
-  `GrassDistance=<units>`. Measured there against 10.0 ms without grass, drawn to 80 units: 600 blades a m² (1.3 million made a frame) cost 2.2 ms, of which the depth is 0.9, the colour 1.2 and making them 0.07, and 1,200 cost 4.3 ms. Crowd, Features, Sponza and Terrain draw the same pictures as before it, and the terrain pass is 3 % slower (0.006 ms) for the grass it asks about. Still missing: shadows cast by grass, a blade that slides from the finer strip into the coarser, more than one kind of grass a terrain, and blades that give way to what walks through them.
+  `GrassDistance=<units>`. Measured there against 10.0 ms without grass, drawn to 80 units: 600 blades a m² (1.3 million made a frame) cost 2.2 ms, of which the depth is 0.9, the colour 1.2 and making them 0.07, and 1,200 cost 4.3 ms. Crowd, Features, Sponza and Terrain draw the same pictures as before it, and the terrain pass is 3 % slower (0.006 ms) for the grass it asks about. Still missing: a shadow of grass in the shadow maps, for what the screen does not show, a blade that slides from the finer strip into the coarser, more than one kind of grass a terrain, and blades that give way to what walks through them.
 - **View modes.** A view of a scene can show one thing about the picture instead of the picture (`ViewMode` in
   `Renderer/ViewMode.h`: wireframe, unlit, lighting only, normals, level of detail, shadow cascades, motion, three of the TAA, ambient occlusion) and draw cut-outs whole
   (`ViewSettings::ShowCutOuts`). The settings belong to the view and travel with it (`ExtractedScene::Viewing`),
@@ -360,6 +360,19 @@ build\bin\Debug\LynxSandboxGame.exe
   before shows all of its shadow, or if it is smaller than `ShadowSettings::SmallestCasterInTexels` of the map,
   and draws it no finer than the map can show. Without those three, shadows cost 10 to 80 % of a frame.
   The scene constants hold what shaders need of the cascades. `ShadowSettings::Distance` is how far shadows reach.
+- **Contact shadows.** The sun's shadows that are too fine for its shadow maps are found on screen
+  (`Passes/SunContactPass`, `SunContact.slang`, pass "SunContact", after Unreal's contact shadows): for
+  every pixel a ray is walked 0.4 units towards the sun through the finished depth buffer, in 16 steps
+  that lie differently per pixel and frame, and something a little nearer than the ray there is taken
+  to stand in the sun's way, as thick as two steps are deep. The result is `RenderData::SunContact`,
+  one byte a pixel, null in a frame without, and reaches a shader like ambient occlusion does: a pass
+  that lights surfaces hands over its place in the texture table, the shader fills
+  `LitSurface::openToSun` with `openToSunAt(texture, pixel)`, and `lightOn` multiplies the sun's
+  shadow by it. It is the shadow of grass, whose blades are thinner than a texel of a shadow map. It
+  knows only what is on screen. `SunContactSettings` (`Renderer::GetSunContactSettings`): it runs in
+  frames that draw grass, and with `Everywhere` in all, which nothing has been judged with yet. A
+  benchmark takes `ContactShadows=0`, `ContactShadowsEverywhere=1`, `ContactShadowSteps`,
+  `ContactShadowReach`. It costs 0.06 ms at 1080p. What is see-through takes itself as open.
 - **Fitted cascades.** The cascades are shared out over the stretch of the view that holds something, not over
   everything up to the shadow distance (`ShadowSettings::FitsToView`). `Passes/DepthRangePass` finds the nearest
   and farthest depth of the finished depth buffer with a compute shader, and the CPU reads them three frames later

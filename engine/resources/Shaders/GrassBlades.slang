@@ -25,7 +25,10 @@ struct BladeConstants
 
     // Not zero for the pass that draws depth alone, which has no use for where a blade was before.
     uint drawsDepthAlone;
-    uint padding;
+
+    // Where the texture table has how much of the sun reaches every pixel past the blades around
+    // it, see openToSunAt.
+    uint sunContactTexture;
 };
 [vk::push_constant] ConstantBuffer<BladeConstants> constants;
 
@@ -46,11 +49,15 @@ static const float groundNormalShare = 0.7;
 // How little of the sky's light reaches the foot of a blade past the blades around it.
 static const float leastOpenAtFoot = 0.3;
 
-// Grass casts no shadow, so the blades around a blade do not keep the sun off it. In their place the
+// Grass is in no shadow map. The shadows blades cast on each other are found on screen
+// (SunContactPass), which sees the blades in front and not those hidden behind them. For those the
 // sun's light fades towards the foot: to this share under a high sun and to the second under a low
 // one, which reaches less deep into a meadow. Full light from this share of the way up.
-static const float sunAtFootHighSun = 0.5;
-static const float sunAtFootLowSun = 0.2;
+// In a frame without the shadows found on screen the fade stands in for all of them and is deeper.
+static const float sunAtFootHighSun = 0.8;
+static const float sunAtFootLowSun = 0.5;
+static const float sunAtFootHighSunAlone = 0.5;
+static const float sunAtFootLowSunAlone = 0.2;
 static const float fullSunFrom = 0.75;
 
 // Beyond this distance a blade mirrors as the ground under it faces: its own normal would glitter.
@@ -220,13 +227,16 @@ float4 bladeColour(BladeVaryings input)
     // The shadow of the blades around it, as less of everything the blade does with the sun's
     // light. The sky's light has openInCrown for the same.
     float sunHeight = saturate(dot(ground, normalize(-scene.lightDirection.xyz)));
-    float amongBlades = lerp(lerp(sunAtFootLowSun, sunAtFootHighSun, sunHeight), 1.0, smoothstep(0.0, fullSunFrom, input.along));
+    bool hasContactShadows = constants.sunContactTexture != 0xFFFFFFFF;
+    float atFoot = hasContactShadows ? lerp(sunAtFootLowSun, sunAtFootHighSun, sunHeight) : lerp(sunAtFootLowSunAlone, sunAtFootHighSunAlone, sunHeight);
+    float amongBlades = lerp(atFoot, 1.0, smoothstep(0.0, fullSunFrom, input.along));
     surface.albedo *= amongBlades;
     surface.lightThrough = lightThroughOf(surface.albedo);
 
     // The picture of how open pixels are to the sky is made before the grass is drawn, so this is
     // how open the ground behind the blade is: under a tree, less.
     surface.openToSky = openToSkyAt(constants.ambientOcclusionTexture, input.position.xy);
+    surface.openToSun = openToSunAt(constants.sunContactTexture, input.position.xy);
     return float4(lightOn(surface, input.position.xy), 1.0);
 }
 

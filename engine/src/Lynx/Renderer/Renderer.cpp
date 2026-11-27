@@ -38,6 +38,7 @@
 #include "Passes/ExposurePass.h"
 #include "Passes/SkyLightPass.h"
 #include "Passes/SkyPass.h"
+#include "Passes/SunContactPass.h"
 #include "Passes/SkyReflectionPass.h"
 #include "Passes/TemporalPass.h"
 #include "Passes/TerrainPass.h"
@@ -396,6 +397,8 @@ namespace Lynx
         // culling and ambient occlusion have worked with the depth of what is solid.
         m_Graph->Add("GrassGrow", std::make_unique<GrassPass>(GrassPassStep::Grow));
         m_Graph->Add("GrassDepth", std::make_unique<GrassPass>(GrassPassStep::Depth));
+        // The shadows too fine for the shadow maps, from the depth of everything that is solid.
+        m_Graph->Add("SunContact", std::make_unique<SunContactPass>());
         m_Graph->Add("Sky", std::make_unique<SkyPass>());
         m_Graph->Add("Terrain", std::make_unique<TerrainPass>(TerrainPassKind::Colour));
         m_Graph->Add("Grass", std::make_unique<GrassPass>(GrassPassStep::Colour));
@@ -894,6 +897,7 @@ namespace Lynx
         m_CurrentFrameData.HistoryWasReset = !m_PreviousClipViewProjection.has_value();
         m_CurrentFrameData.Temporal = m_TemporalSettings;
         m_CurrentFrameData.AmbientOcclusion = m_AmbientOcclusionSettings;
+        m_CurrentFrameData.SunContactShadows = m_SunContactSettings;
         m_PreviousClipViewProjection = unjittered;
 
         // The sun's shadow. Its maps keep the usual depth: the sun's view has no perspective, so the
@@ -1051,6 +1055,8 @@ namespace Lynx
         m_CurrentFrameData.HasSkyView = false;
         m_CurrentFrameData.SceneOcclusion = nullptr;
         m_CurrentFrameData.SceneOcclusionIndex = RenderData::NoSceneOcclusion;
+        m_CurrentFrameData.SunContact = nullptr;
+        m_CurrentFrameData.SunContactIndex = RenderData::NoSceneOcclusion;
         m_CurrentFrameData.BloomTextureIndex = m_Frame->BlackTextureIndex;
         m_CurrentFrameData.Bloom = m_BloomSettings;
         if (ShowsRawColours(m_CurrentFrameData.Viewing.Mode))

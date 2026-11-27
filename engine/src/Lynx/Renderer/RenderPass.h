@@ -416,6 +416,25 @@ namespace Lynx
         float HistoryTime = 0.05f;
     };
 
+    // The sun's shadows that are too fine for its shadow maps, found on screen, see SunContactPass.
+    struct SunContactSettings
+    {
+        bool Enabled = true;
+
+        // In every frame, not only in those that draw grass. Grass has no other shadow. Everything
+        // else has the shadow maps, and whether it gains from these shadows too is not decided yet.
+        bool Everywhere = false;
+
+        // How far towards the sun something counts as standing in its way, in the scene's units:
+        // about as far as a blade of grass is tall. And in how many steps that way is walked.
+        float Reach = 0.4f;
+        uint32_t Steps = 16;
+
+        // What is nearer than this is not looked at, or a blade the sun shines through from behind
+        // would lie in its own shadow: wider than a blade.
+        float Nearest = 0.02f;
+    };
+
     // A texture to draw into a picture of its own, for a window that shows it. See TexturePreviewPass.
     struct TexturePreview
     {
@@ -636,6 +655,13 @@ namespace Lynx
         GpuTexture* SceneOcclusion = nullptr;
         uint32_t SceneOcclusionIndex = NoSceneOcclusion;
         AmbientOcclusionSettings AmbientOcclusion;
+
+        // How much of the sun reaches every pixel past what stands right next to it, 0 or 1, see
+        // SunContactPass. Null, with NoSceneOcclusion as its place in the texture table, in a frame
+        // that has none: a pass that lights surfaces then takes every pixel as open to the sun.
+        GpuTexture* SunContact = nullptr;
+        uint32_t SunContactIndex = NoSceneOcclusion;
+        SunContactSettings SunContactShadows;
 
         // Where the finished picture goes: the window, or the editor's viewport picture.
         GpuTexture* Output = nullptr;

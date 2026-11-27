@@ -23,9 +23,7 @@ namespace Lynx
             ViewMode Mode;
             uint32_t ShowCutOuts;
             uint32_t AmbientOcclusionTexture;
-
-            // The addresses make the shader's size a multiple of 8 bytes.
-            uint32_t Padding;
+            uint32_t SunContactTexture;
         };
     }
 
@@ -196,6 +194,8 @@ namespace Lynx
             resources.Sample(renderData.SkyReflection);
         if (renderData.SceneOcclusion)
             resources.Sample(renderData.SceneOcclusion);
+        if (renderData.SunContact)
+            resources.Sample(renderData.SunContact);
         return true;
     }
 
@@ -218,6 +218,7 @@ namespace Lynx
         push.Mode = renderData.Viewing.Mode;
         push.ShowCutOuts = renderData.Viewing.ShowCutOuts ? 1u : 0u;
         push.AmbientOcclusionTexture = renderData.SceneOcclusionIndex;
+        push.SunContactTexture = renderData.SunContactIndex;
         m_Vulkan->Shared->Push(commands, push);
 
         // Opaque materials and those with cut-outs are shaded by the same pipeline, whichever phase of
@@ -281,6 +282,7 @@ namespace Lynx
         // What is see-through is not in the depth buffer, so the occlusion at its pixels is that of
         // what lies behind it: a pane of glass in front of a corner would turn dark.
         push.AmbientOcclusionTexture = RenderData::NoSceneOcclusion;
+        push.SunContactTexture = RenderData::NoSceneOcclusion;
         m_Vulkan->Shared->Push(commands, push);
         for (const TransparentDraw& draw : renderData.TransparentDraws)
         {
