@@ -600,8 +600,8 @@ build\bin\Debug\LynxSandboxGame.exe
   work shows in the "CPU" column and not in the frame. Results made before 21 November 2026 hold a frame time that
   reads too low for scenes bound by the GPU. Measure the "before" label right before the "after" one, the machine
   drifts over an hour. The Trees benchmark draws models that are not in the repository, 1.5 GB of them:
-  `tools/fetch-polyhaven.ps1` fetches them, once per machine, and with them the three ground textures of the
-  Terrain benchmark, 37 MB (`-NoModels` fetches the textures alone).
+  `tools/fetch-polyhaven.ps1` fetches them, once per machine, and with them the ground textures of the
+  Terrain benchmark and the grass ground of Meadow, 51 MB (`-NoModels` fetches the textures alone).
 - To look at a benchmark's scene with a free camera, open the RenderBench project in the editor
   (`editor.exe D:\LynxEngine\samples\RenderBench\RenderBench.lxproj`), open the scene and press Play: the
   module then builds what the benchmark named like the scene builds (`Scenes/Crowd.lxscene` from

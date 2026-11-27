@@ -613,8 +613,10 @@ void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution
         assetManager.AddRuntimeAsset(material, AssetHandle(handle));
         return TerrainLayer{ material, tileSize };
     };
+    // Where blades of grass grow, the ground under them is grass too: the floor of a forest is brown
+    // and shows through as bare earth. The benchmarks without grass keep the ground they had.
     const TerrainLayer layers[] = {
-        makeLayer("forest_ground_04", 4.0f, 7600000000000000002ull),
+        bladesPerUnit > 0.0f ? makeLayer("leafy_grass", 3.0f, 7600000000000000005ull) : makeLayer("forest_ground_04", 4.0f, 7600000000000000002ull),
         makeLayer("rock_face_03", 8.0f, 7600000000000000003ull),
         makeLayer("brown_mud_leaves_01", 4.0f, 7600000000000000004ull),
     };

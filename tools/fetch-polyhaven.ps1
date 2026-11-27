@@ -32,7 +32,7 @@
 #>
 param(
     [string[]]$Asset = @('fir_sapling_medium', 'fir_tree_01', 'pine_tree_01', 'grass_medium_01'),
-    [string[]]$Texture = @('forest_ground_04', 'rock_face_03', 'brown_mud_leaves_01'),
+    [string[]]$Texture = @('forest_ground_04', 'rock_face_03', 'brown_mud_leaves_01', 'leafy_grass'),
     [string]$Resolution = '2k',
     [string]$Destination = (Join-Path $PSScriptRoot '..\samples\RenderBench\assets\Models'),
     [string]$TextureDestination = (Join-Path $PSScriptRoot '..\samples\RenderBench\assets\Textures'),
