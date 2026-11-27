@@ -29,6 +29,78 @@ namespace Lynx
         ImGui::SetItemTooltip("Off draws leaves and other cut-out materials whole, as the triangles they are made of.");
     }
 
+    void Viewport::UpdateCamera(const glm::vec2& viewportSize)
+    {
+        const bool isPlaying = Engine::Get().GetSceneState() == SceneState::Play;
+        if (!isPlaying)
+        {
+            const ImGuiIO& io = ImGui::GetIO();
+            const auto key = [](ImGuiKey positive, ImGuiKey negative)
+            {
+                return (ImGui::IsKeyDown(positive) ? 1.0f : 0.0f) - (ImGui::IsKeyDown(negative) ? 1.0f : 0.0f);
+            };
+
+            // The mouse's movement comes from the engine: ImGui sees none while the mouse is hidden.
+            EditorCameraInput input;
+            input.DeltaTime = io.DeltaTime;
+            input.MouseDelta = Input::GetMouseDelta();
+            input.Wheel = io.MouseWheel;
+            input.CanBegin = m_IsHovered && !ImGuizmo::IsUsing();
+            input.IsLeftButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+            input.IsMiddleButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Middle);
+            input.IsRightButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Right);
+            input.IsAltDown = io.KeyAlt;
+            input.IsShiftDown = io.KeyShift;
+            input.Move = { key(ImGuiKey_D, ImGuiKey_A), key(ImGuiKey_E, ImGuiKey_Q), key(ImGuiKey_W, ImGuiKey_S) };
+
+            m_Camera.SetViewportSize(viewportSize.x, viewportSize.y);
+            m_Camera.Update(input);
+            Engine::Get().SetEditorView(m_Camera.GetView());
+
+            if (m_CameraSpeed != 0.0f && m_Camera.GetSpeed() != m_CameraSpeed)
+                m_ShowSpeedUntil = ImGui::GetTime() + 1.5;
+            m_CameraSpeed = m_Camera.GetSpeed();
+        }
+
+        // While the camera is steered the mouse is hidden and has no edge of the screen to stop at.
+        // The keys go to this panel then, whatever had them before.
+        const bool holdsMouse = !isPlaying && m_Camera.HoldsMouse();
+        if (holdsMouse != m_CameraHoldsMouse)
+        {
+            Input::SetCursorMode(holdsMouse ? CursorMode::Locked : CursorMode::Normal);
+            if (holdsMouse)
+                ImGui::SetWindowFocus();
+            m_CameraHoldsMouse = holdsMouse;
+        }
+    }
+
+    void Viewport::FocusOnSelection()
+    {
+        const std::shared_ptr<Scene> scene = Engine::Get().GetActiveScene();
+        if (!scene || m_Selection == entt::null || !scene->Reg().valid(m_Selection))
+            return;
+
+        const TransformComponent* transform = scene->Reg().try_get<TransformComponent>(m_Selection);
+        if (!transform)
+            return;
+
+        // The sphere around its mesh, or one of a unit around where it is if it has none.
+        const glm::mat4 world = transform->GetWorldMatrix();
+        glm::vec3 centre = glm::vec3(world[3]);
+        float radius = 1.0f;
+        if (const MeshComponent* mesh = scene->Reg().try_get<MeshComponent>(m_Selection))
+        {
+            if (const std::shared_ptr<StaticMesh> asset = mesh->GetMesh() ? mesh->GetMesh().Get() : nullptr)
+            {
+                const AABB& bounds = asset->GetBounds();
+                const float largestScale = std::max({ glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])) });
+                centre = glm::vec3(world * glm::vec4((bounds.Min + bounds.Max) * 0.5f, 1.0f));
+                radius = std::max(glm::length(bounds.Max - bounds.Min) * 0.5f * largestScale, 0.05f);
+            }
+        }
+        m_Camera.Focus(centre, radius);
+    }
+
     void Viewport::OnImGuiRender()
     {
         auto& renderer = Lynx::Engine::Get().GetRenderer();
@@ -43,10 +115,12 @@ namespace Lynx
         // window and takes the focus from this one, and with the mouse locked nothing could give
         // it back. The game stood still from the first click on, with no way out but ending play.
         const bool gameHoldsMouse = Engine::Get().GetSceneState() == SceneState::Play && Input::GetCursorMode() == CursorMode::Locked;
-        Engine::Get().SetBlockEvents(!m_IsFocused && !gameHoldsMouse);
+        Engine::Get().SetBlockEvents(!m_IsFocused && !gameHoldsMouse && !m_CameraHoldsMouse);
 
-        if (m_IsFocused && Engine::Get().GetSceneState() != SceneState::Play)
+        // While the camera flies, these keys move it, as in Unreal.
+        if (m_IsFocused && Engine::Get().GetSceneState() != SceneState::Play && !m_Camera.IsFlying())
         {
+            if (ImGui::IsKeyPressed(ImGuiKey_F)) FocusOnSelection();
             if (ImGui::IsKeyPressed(ImGuiKey_Q)) m_CurrentGizmoOperation = -1;
             if (ImGui::IsKeyPressed(ImGuiKey_W)) m_CurrentGizmoOperation = ImGuizmo::TRANSLATE;
             if (ImGui::IsKeyPressed(ImGuiKey_E)) m_CurrentGizmoOperation = ImGuizmo::ROTATE;
@@ -67,24 +141,7 @@ namespace Lynx
         if (viewportSize.x > 0 && viewportSize.y > 0)
             renderer.EnsureEditorViewport((uint32_t)viewportSize.x, (uint32_t)viewportSize.y);
 
-        // The camera is steered here and handed to the engine, which draws the scene from it later
-        // in this frame.
-        if (Engine::Get().GetSceneState() != SceneState::Play)
-        {
-            EditorCameraInput cameraInput;
-            if (m_IsHovered && m_IsFocused)
-            {
-                const ImGuiIO& io = ImGui::GetIO();
-                cameraInput.MouseDelta = { io.MouseDelta.x, io.MouseDelta.y };
-                cameraInput.Wheel = io.MouseWheel;
-                cameraInput.IsMiddleButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Middle);
-                cameraInput.IsShiftDown = io.KeyShift;
-                cameraInput.IsControlDown = io.KeyCtrl;
-            }
-            m_Camera.SetViewportSize(viewportSize.x, viewportSize.y);
-            m_Camera.Update(cameraInput);
-            Engine::Get().SetEditorView(m_Camera.GetView());
-        }
+        UpdateCamera({ viewportSize.x, viewportSize.y });
         
         const ImTextureID texture = static_cast<ImTextureID>(renderer.GetViewportImGuiTexture());
         if (texture)
@@ -263,7 +320,16 @@ namespace Lynx
             }
         }
 
-        if (m_IsFocused && !ImGuizmo::IsUsing())
+        // A change of the camera's speed is shown for a moment, in the picture's corner.
+        if (ImGui::GetTime() < m_ShowSpeedUntil)
+        {
+            char text[48];
+            snprintf(text, sizeof(text), "Camera speed %.1f", m_Camera.GetSpeed());
+            ImGui::GetWindowDrawList()->AddText({ m_Bounds[0].x + 12.0f, m_Bounds[0].y + 10.0f }, IM_COL32(255, 255, 255, 230), text);
+        }
+
+        // Alt with the left button circles the camera and picks nothing.
+        if (m_IsFocused && !ImGuizmo::IsUsing() && !ImGui::GetIO().KeyAlt)
         {
             if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
             {

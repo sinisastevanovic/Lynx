@@ -70,6 +70,18 @@ build\bin\Debug\LynxSandboxGame.exe
   generic inspector, Lua) calls `ComponentInfo::notifyChanged` afterwards, which is `registry.patch<T>(entity)`.
   A component with private members describes its own fields in a static `DescribeFields`.
 - **Inspectors.** Component UI code belongs in the editor (`editor/src/Inspectors`), not in the engine.
+- **Editor camera.** The camera a scene is looked at through while it is not played belongs to the
+  editor (`editor/src/Camera/EditorCamera`), owned by the viewport panel. The engine knows only a view
+  to draw from (`EditorView`, `Engine::SetEditorView`), which the panel hands over every frame. The
+  camera is a place and two angles and reads no input: the panel fills an `EditorCameraInput` from
+  ImGui, and the mouse's movement from `Input::GetMouseDelta`, because ImGui sees none while the mouse
+  is hidden. It is steered as Unreal's viewport: the right mouse button looks around and, held, lets
+  W, A, S, D, E and Q fly, with Shift faster and the wheel setting the speed. The wheel alone steps
+  forwards or back by the same step anywhere, the middle button slides, Alt with the left button
+  circles the point ahead, Alt with the right moves towards it, and F brings the selected entity into
+  view. While a button steers, the mouse is hidden and locked (`HoldsMouse`), and while the camera
+  flies the keys that pick a gizmo mean nothing. It circles no point of its own: the camera before it
+  did, and its wheel slowed to a crawl near that point.
 - **Play.** The engine starts in Edit state. `StartPlay` and `StopPlay` are the only way in and out. A copy of the
   scene is played, never the loaded asset itself.
 - **Assets.** Reading a file may happen on any thread. Creating GPU resources happens on the main thread only.
