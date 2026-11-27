@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Lynx/Asset/Asset.h"
+#include "Lynx/Asset/TerrainGrass.h"
 #include "Lynx/Asset/TerrainScatter.h"
 
 #include <cstdint>
@@ -37,6 +38,9 @@ namespace Lynx
         };
         std::vector<Scatter> ScatterRules;
 
+        // The grass that grows on it. One that does not grow is not written.
+        TerrainGrass Grass;
+
         // The heights and weights of each tile with their borders, tile by tile, row by row.
         struct Tile
         {
@@ -54,7 +58,7 @@ namespace Lynx
     // that one tile can later be read on its own. Their endings are none the engine takes for an asset.
     // The text file holds the terrain's size, the heights that the smallest and the largest number
     // stand for, how it is cut into tiles, the layers: a material and how many units one repeat of
-    // its textures covers, and the rules it is scattered with.
+    // its textures covers, the rules it is scattered with, and its grass.
     //
     // A terrain comes into being from pictures made elsewhere: ReadHeights and ReadWeights read those.
     class LX_API TerrainSerializer

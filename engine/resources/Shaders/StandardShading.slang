@@ -418,12 +418,18 @@ static const float leastOpenInCrown = 0.35;
 // highlights on them glitter.
 static const float leastFoliageRoughness = 0.5;
 
+// The colour of the light that passes through a leaf or a blade of grass of a colour. No texture
+// says what it is, so it is taken from the surface's own: more saturated, as light that has passed
+// through is, and no brighter.
+public float3 lightThroughOf(float3 albedo)
+{
+    float brightness = max(dot(albedo, float3(0.2126, 0.7152, 0.0722)), 0.001);
+    return albedo * albedo / brightness;
+}
+
 // Makes a surface one of foliage: leaves and needles, which light passes through and which are lit as
 // part of a crown. crown is the sphere around the crown in the world, the centre in xyz and the radius
 // in w. The surface's position, normal, albedo and roughness have to be set.
-//
-// No texture says what colour passes through a leaf, so it is taken from the leaf's own: more
-// saturated, as light that has passed through is, and no brighter.
 public LitSurface foliageSurface(LitSurface surface, float4 crown)
 {
     float3 fromCentre = surface.position - crown.xyz;
@@ -433,8 +439,7 @@ public LitSurface foliageSurface(LitSurface surface, float4 crown)
     surface.diffuseNormal = normalize(lerp(surface.normal, crownNormal, crownNormalShare));
     surface.openInCrown = lerp(leastOpenInCrown, 1.0, saturate(fromCentreLength / max(crown.w, 0.0001)));
 
-    float brightness = max(dot(surface.albedo, float3(0.2126, 0.7152, 0.0722)), 0.001);
-    surface.lightThrough = surface.albedo * surface.albedo / brightness;
+    surface.lightThrough = lightThroughOf(surface.albedo);
     surface.roughness = max(surface.roughness, leastFoliageRoughness);
     return surface;
 }

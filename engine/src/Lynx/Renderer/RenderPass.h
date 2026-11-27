@@ -497,6 +497,24 @@ namespace Lynx
         uint64_t TriangleCount = 0;
     };
 
+    // The grass of a frame, as GrassRenderer laid it out: what the compute shader that makes the
+    // blades and the two draws of them need. See GrassPass.
+    struct GrassDraws
+    {
+        // The address of everything the shaders know of the frame's grass, a GrassFrame of Grass.slang.
+        uint64_t FrameAddress = 0;
+
+        // How many groups of threads make blades. Zero in a frame without grass.
+        uint32_t ChunkCount = 0;
+
+        // The two draw commands, near blades then far ones, and the indices of a blade's triangles.
+        const GpuBuffer* Commands = nullptr;
+        const GpuBuffer* Indices = nullptr;
+
+        // How many blades the frame makes and tests. How many of them it draws only the GPU knows.
+        uint32_t BladesMade = 0;
+    };
+
     // The terrain of a frame for every view it is drawn from: the camera's, and the sun's of each cascade
     // of its shadow. All of them are drawn as finely as the camera's distance asks for, so the shadow
     // of the ground has the shape of the ground that is seen.
@@ -504,6 +522,9 @@ namespace Lynx
     {
         TerrainDraws Camera;
         std::array<TerrainDraws, ShadowCascadeCount> Sun;
+
+        // The grass that grows on it, for the camera alone.
+        GrassDraws Grass;
     };
 
     struct RenderData

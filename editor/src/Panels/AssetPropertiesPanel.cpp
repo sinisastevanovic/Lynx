@@ -90,6 +90,31 @@ namespace Lynx
         }
     }
 
+    void AssetPropertiesPanel::DrawTerrainGrass(Terrain& terrain)
+    {
+        ImGui::TextWrapped("Grass grows as single blades that are made anew around the camera in every frame. A change shows in the scene at once and is saved with \"Apply Changes\".");
+
+        TerrainGrass& grass = m_TerrainGrass;
+        bool changed = false;
+        LXUI::BeginPropertyGrid();
+        changed |= LXUI::DrawDragFloat("Blades per Square Unit (0: none)", grass.Density, 5.0f, 0.0f, 5000.0f, 0.0f);
+        changed |= LXUI::DrawDragFloat("Blade Height", grass.Height, 0.005f, 0.02f, 3.0f, 0.45f);
+        changed |= LXUI::DrawDragFloat("Blade Width", grass.Width, 0.0005f, 0.002f, 0.2f, 0.012f);
+        changed |= LXUI::DrawDragFloat("Farthest Distance", grass.FarthestDistance, 1.0f, 5.0f, 500.0f, 80.0f);
+        changed |= LXUI::DrawDragFloat("Steepest Slope (degrees)", grass.SteepestSlope, 0.5f, 0.0f, 90.0f, 40.0f);
+        changed |= LXUI::DrawColor3Control("Colour at the Foot", grass.RootColour);
+        changed |= LXUI::DrawColor3Control("Colour at the Tip", grass.TipColour);
+        for (size_t layer = 0; layer < grass.LayerShares.size(); ++layer)
+            changed |= LXUI::DrawDragFloat("Grass on Layer " + std::to_string(layer + 1), grass.LayerShares[layer], 0.01f, 0.0f, 1.0f, 1.0f);
+        LXUI::EndPropertyGrid();
+
+        if (changed)
+        {
+            terrain.SetGrass(grass);
+            m_IsDirty = true;
+        }
+    }
+
     void AssetPropertiesPanel::DrawTerrainProperties()
     {
         auto terrain = std::static_pointer_cast<Terrain>(m_SelectedAsset);
@@ -130,6 +155,10 @@ namespace Lynx
 
         ImGui::Separator();
         DrawTerrainScatterRules();
+
+        ImGui::Separator();
+        if (ImGui::CollapsingHeader("Grass", ImGuiTreeNodeFlags_DefaultOpen))
+            DrawTerrainGrass(*terrain);
 
         if (!m_TerrainError.empty())
             ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", m_TerrainError.c_str());
@@ -364,6 +393,7 @@ namespace Lynx
             m_TerrainWeightsPath[0] = '\0';
             m_TerrainError.clear();
 
+            m_TerrainGrass = std::static_pointer_cast<Terrain>(m_SelectedAsset)->GetGrass();
             m_TerrainScatterRules.clear();
             for (const ScatterRule& rule : std::static_pointer_cast<Terrain>(m_SelectedAsset)->GetScatterRules())
                 m_TerrainScatterRules.push_back({ rule.Mesh ? rule.Mesh->GetHandle() : AssetHandle::Null(), rule });

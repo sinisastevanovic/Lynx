@@ -1,4 +1,5 @@
 #pragma once
+#include "Lynx/Asset/TerrainGrass.h"
 #include "Lynx/Asset/TerrainScatter.h"
 #include "EditorPanel.h"
 #include "TextureSettingsEditor.h"
@@ -10,6 +11,8 @@
 
 namespace Lynx
 {
+    class Terrain;
+
     class Texture;
     
     class AssetPropertiesPanel : public EditorPanel
@@ -26,6 +29,7 @@ namespace Lynx
         void DrawSpriteProperties();
         void DrawTerrainProperties();
         void DrawTerrainScatterRules();
+        void DrawTerrainGrass(Terrain& terrain);
 
     private:
         AssetHandle m_SelectedAssetHandle = AssetHandle::Null();
@@ -48,6 +52,10 @@ namespace Lynx
             ScatterRule Rule;
         };
         std::vector<ScatterRuleEdit> m_TerrainScatterRules;
+
+        // The terrain's grass while it is edited. The terrain gets every change at once, so that it
+        // shows in the scene, and "Apply Changes" saves it.
+        TerrainGrass m_TerrainGrass;
     };
 }
 

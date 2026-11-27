@@ -146,9 +146,11 @@ public:
         }
 
         if (const uint32_t terrain = count("Terrain"))
-            // Grass=<units between two clumps> grows grass on the terrain, GrassDistance=<units> is how far it is drawn.
+            // GrassBlades=<blades a square unit> grows grass on the terrain, Grass=<units between two clumps>
+            // scatters clumps of grass as meshes, and GrassDistance=<units> is how far either is drawn.
             CreateTerrain(scene, assetManager, terrain, settings.Parameter("TerrainThroughFile", 0.0) > 0.0, settings.Parameter("TerrainScatter", 0.0) > 0.0,
-                settings.Parameter("TerrainSaveAsset", 0.0) > 0.0, static_cast<float>(settings.Parameter("Grass", 0.0)), static_cast<float>(settings.Parameter("GrassDistance", 60.0)));
+                settings.Parameter("TerrainSaveAsset", 0.0) > 0.0, static_cast<float>(settings.Parameter("Grass", 0.0)), static_cast<float>(settings.Parameter("GrassBlades", 0.0)),
+                static_cast<float>(settings.Parameter("GrassDistance", 60.0)));
 
         if (const uint32_t balls = count("TerrainBalls"))
             m_TerrainPhysics.emplace(scene, balls);

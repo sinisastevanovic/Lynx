@@ -10,9 +10,9 @@
     "Parameters": {
         "Terrain": 2049,
         "TerrainScatter": 1,
-        "Grass": 0.25,
-        "GrassDistance": 60,
-        "CameraAboveGround": 1.7
+        "GrassDistance": 80,
+        "CameraAboveGround": 1.7,
+        "GrassBlades": 600
     },
     "CameraPath": [
         {

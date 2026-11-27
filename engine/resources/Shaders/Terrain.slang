@@ -6,6 +6,7 @@ import Scene;
 import Textures;
 import Material;
 import StandardShading;
+import Ground;
 
 // Has to match TerrainQuadsPerPatch in Terrain.h.
 static const float quadsPerPatch = 32.0;
@@ -26,41 +27,6 @@ struct TerrainPatch
     // The level in the low 8 bits, the terrain's place in the list of terrains above them.
     uint levelAndTerrain;
 };
-
-// One tile of a terrain: a square of ground with pictures of its own. Has to match GpuTerrain in
-// TerrainRenderer.cpp.
-struct TerrainData
-{
-    float3 origin;
-    float size;
-    float lowest;
-    float heightRange;
-    uint heightTexture;
-    uint heightSampler;
-
-    // The heights a side of the tile, without the border of its picture.
-    float resolution;
-
-    // How far from the camera the smallest patches are drawn. Each larger level reaches twice as far.
-    float finestRange;
-
-    // The ground: where the texture table has the picture of weights, how many layers it is mixed
-    // from, and per layer its entry of the material table and how often its textures repeat per unit.
-    uint weightTexture;
-    uint layerCount;
-    uint4 layerMaterials;
-    float4 layerTilesPerUnit;
-
-    // How many texels a side the pictures of heights and of weights have, borders included.
-    float heightTexels;
-    float weightTexels;
-    float2 padding;
-};
-
-// Around a tile's heights and weights lies this many rows of its neighbours', so that what is read
-// between two places comes out the same on either side of an edge between tiles.
-// Has to match TerrainTileBorder in Terrain.h.
-static const float tileBorder = 1.0;
 
 struct TerrainConstants
 {
@@ -110,6 +76,13 @@ static const float pixelsOfAFarRepeat = 64.0;
 static const float patchSize = 70.0;
 static const float patchStrength = 0.22;
 
+// How much of the ground's own colour grass takes away where it grows as densely as it can, how dark
+// the ground under it is close by, as a share of the colour at a blade's foot, and how far up a
+// blade the colour of a meadow seen from afar is taken from.
+static const float grassCover = 0.9;
+static const float underGrassNear = 0.7;
+static const float meadowFromAfar = 0.55;
+
 // A number from 0 to 1 for a place on a grid, the same every time.
 float numberAtCorner(float2 corner)
 {
@@ -156,16 +129,6 @@ Ground groundOf(StandardMaterial material, float2 place, float tiles, float2 per
     ground.metallic = metallicRoughness.b * material.metallic;
     ground.roughness = metallicRoughness.g * material.roughness;
     return ground;
-}
-
-// The height of the terrain at a place counted from its corner, read from the given size of the heights.
-float heightAt(TerrainData terrain, float2 place, float size)
-{
-    // The first and the last height lie on the tile's edges, in the middles of the texels that
-    // follow the border and come before it.
-    float2 uv = ((place / terrain.size) * (terrain.resolution - 1.0) + tileBorder + 0.5) / terrain.heightTexels;
-    float stored = textures[NonUniformResourceIndex(terrain.heightTexture)].SampleLevel(samplers[terrain.heightSampler], uv, size).r;
-    return terrain.lowest + stored * terrain.heightRange;
 }
 
 [shader("vertex")]
@@ -227,6 +190,9 @@ float4 terrainColour(TerrainVaryings input)
     LitSurface surface = solidSurface(normal);
     surface.position = input.worldPosition;
 
+    // How well grass grows here, as GrassGrow.slang works it out for a blade.
+    float growsGrass = terrain.grassLayerShares.x;
+
     if (terrain.layerCount == 0)
     {
         // A terrain without layers: grass where it is flat, rock where it is steep, so that its shape can be read.
@@ -238,8 +204,7 @@ float4 terrainColour(TerrainVaryings input)
     else
     {
         // How much of each layer shows here. The weights of the layers there are add up to one.
-        // The weights lie between the tile's edges, a texel for each stretch of ground, after the border.
-        float2 across = ((place / terrain.size) * (terrain.weightTexels - 2.0 * tileBorder) + tileBorder) / terrain.weightTexels;
+        float2 across = weightPlace(terrain, place);
         float4 weights = textures[NonUniformResourceIndex(terrain.weightTexture)].Sample(samplers[terrain.heightSampler], across);
         float total = 0.0;
         for (uint layer = 0; layer < terrain.layerCount; ++layer)
@@ -249,6 +214,10 @@ float4 terrainColour(TerrainVaryings input)
             weights = float4(1.0, 0.0, 0.0, 0.0);
             total = 1.0;
         }
+
+        growsGrass = 0.0;
+        for (uint layer = 0; layer < terrain.layerCount; ++layer)
+            growsGrass += weights[layer] * terrain.grassLayerShares[layer] / total;
 
         // The layers lie flat on the ground: their textures are read by where the place is in the
         // world. How fast that changes from pixel to pixel is worked out once, outside the loop, and
@@ -317,6 +286,21 @@ float4 terrainColour(TerrainVaryings input)
 
         // Kept away from zero like every other surface's, see StandardShading.
         surface.roughness = max(roughness, 0.045);
+    }
+
+    // Ground that grass grows on has the colour of the grass: dark like the feet of the blades close
+    // by, where it shows between them, and like a meadow seen from afar towards the distance the
+    // blades end at, so that no line shows where they do ("Procedural Grass in Ghost of Tsushima",
+    // Wohllaib, GDC 2021).
+    if (terrain.grassRoot.w > 0.0)
+    {
+        growsGrass *= grassOnSlope(normal.y, terrain.grassLeastUp, terrain.grassThinsOver);
+        float towardsTheEnd = saturate(distance(scene.cameraPosition.xyz, input.worldPosition) / terrain.grassRoot.w);
+        float3 underGrass = lerp(terrain.grassRoot.rgb * underGrassNear, lerp(terrain.grassRoot.rgb, terrain.grassTip.rgb, meadowFromAfar), towardsTheEnd);
+        float covered = grassCover * saturate(growsGrass);
+        surface.albedo = lerp(surface.albedo, underGrass, covered);
+        surface.metallic *= 1.0 - covered;
+        surface.roughness = lerp(surface.roughness, 0.9, covered);
     }
 
     float3 shown;

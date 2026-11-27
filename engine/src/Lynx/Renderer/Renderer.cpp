@@ -34,6 +34,7 @@
 #include "Passes/AmbientOcclusionPass.h"
 #include "Passes/AtmospherePass.h"
 #include "Passes/DepthRangePass.h"
+#include "Passes/GrassPass.h"
 #include "Passes/ExposurePass.h"
 #include "Passes/SkyLightPass.h"
 #include "Passes/SkyPass.h"
@@ -391,8 +392,13 @@ namespace Lynx
         m_Graph->Add("Occlusion", std::make_unique<AmbientOcclusionPass>(AmbientOcclusionStep::Occlusion, occlusion));
         for (uint32_t round = 0; round < AmbientOcclusionPass::MaxSmoothingRounds; ++round)
             m_Graph->Add("OcclusionDenoise" + std::to_string(round), std::make_unique<AmbientOcclusionPass>(AmbientOcclusionStep::Denoise, occlusion, round));
+        // The grass: its blades are made anew every frame, and their depth is drawn only now, after
+        // culling and ambient occlusion have worked with the depth of what is solid.
+        m_Graph->Add("GrassGrow", std::make_unique<GrassPass>(GrassPassStep::Grow));
+        m_Graph->Add("GrassDepth", std::make_unique<GrassPass>(GrassPassStep::Depth));
         m_Graph->Add("Sky", std::make_unique<SkyPass>());
         m_Graph->Add("Terrain", std::make_unique<TerrainPass>(TerrainPassKind::Colour));
+        m_Graph->Add("Grass", std::make_unique<GrassPass>(GrassPassStep::Colour));
         m_Graph->Add("Forward", std::make_unique<ForwardPass>());
         m_Graph->Add("Particles", std::make_unique<ParticlePass>());
         m_Graph->Add("Temporal", std::make_unique<TemporalPass>());
@@ -702,7 +708,11 @@ namespace Lynx
             for (uint32_t cascade = 0; cascade < ShadowCascadeCount; ++cascade)
                 seenBySun[cascade].FromViewProjection(m_CurrentFrameData.Cascades[cascade].ViewProjection);
 
-            m_CurrentFrameData.Terrain = m_Terrain->Prepare(m_SceneTerrains, camera.Planes.WithoutFarPlane(), seenBySun, m_CurrentFrameData.CameraPosition);
+            // How many units a pixel covers at a distance of one unit, for the grass. A view without
+            // perspective has no such number.
+            const bool isPerspective = m_CurrentFrameData.Projection[2][3] != 0.0f;
+            const float pixelSize = isPerspective && camera.ViewportHeight > 0.0f ? 2.0f / (std::abs(m_CurrentFrameData.Projection[1][1]) * camera.ViewportHeight) : 0.0f;
+            m_CurrentFrameData.Terrain = m_Terrain->Prepare(m_SceneTerrains, camera.Planes.WithoutFarPlane(), seenBySun, m_CurrentFrameData.CameraPosition, pixelSize);
             const TerrainViews& terrain = m_CurrentFrameData.Terrain;
             uint64_t shadowTriangles = 0;
             for (const TerrainDraws& cascade : terrain.Sun)
@@ -711,6 +721,7 @@ namespace Lynx
             m_Profiler.SetCounter("TerrainPatches", static_cast<double>(terrain.Camera.PatchCount));
             m_Profiler.SetCounter("TerrainTriangles", static_cast<double>(terrain.Camera.TriangleCount));
             m_Profiler.SetCounter("TerrainShadowTriangles", static_cast<double>(shadowTriangles));
+            m_Profiler.SetCounter("GrassBladesMade", static_cast<double>(terrain.Grass.BladesMade));
 
             // An instance is one submesh of one mesh in the scene. The camera's view and the sun's are
             // counted apart, and a triangle counts once per view, however many passes draw it.

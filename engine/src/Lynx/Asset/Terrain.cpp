@@ -368,6 +368,7 @@ namespace Lynx
             saved.Rule = rule;
             saved.Rule.Mesh = nullptr;
         }
+        source.Grass = m_Grass;
         for (const Tile& tile : m_Tiles)
             source.Tiles.push_back({ tile.Heights, m_LayerCount > 0 ? tile.Weights : std::vector<uint8_t>() });
         return TerrainSerializer::Serialize(filePath, source);
@@ -410,6 +411,7 @@ namespace Lynx
         for (const TerrainSource::Scatter& rule : source.ScatterRules)
             m_PendingRules.push_back({ rule.Mesh, rule.Rule });
         m_HasPendingRules = true;
+        m_PendingGrass = source.Grass;
         return true;
     }
 
@@ -444,6 +446,12 @@ namespace Lynx
         m_HeightSampler = renderer.SamplerIndex(SamplerSettings{ TextureWrap::Clamp, TextureFilter::Trilinear, false });
         m_IsOnGpu = true;
         IncrementVersion();
+
+        if (m_PendingGrass)
+        {
+            m_Grass = *m_PendingGrass;
+            m_PendingGrass.reset();
+        }
 
         // The rules of a terrain that was read from a file: their meshes are looked up now. A mesh may
         // still be loading: whoever draws the scattered things waits for it.

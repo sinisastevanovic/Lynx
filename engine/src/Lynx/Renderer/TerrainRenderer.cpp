@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace Lynx
 {
@@ -32,7 +33,7 @@ namespace Lynx
         };
 
         // What the shader knows of one tile of a terrain: a square of ground with pictures of its own.
-        // Has to match TerrainData in Terrain.slang.
+        // Has to match TerrainData in Ground.slang.
         struct GpuTerrain
         {
             glm::vec3 Origin;
@@ -58,7 +59,13 @@ namespace Lynx
             // How many texels a side the pictures of heights and of weights have, borders included.
             float HeightTexels;
             float WeightTexels;
-            float Padding[2];
+
+            // The grass that grows on it, see TerrainData. GrassRoot's w is zero for none.
+            float GrassLeastUp;
+            float GrassThinsOver;
+            glm::vec4 GrassRoot;
+            glm::vec4 GrassTip;
+            glm::vec4 GrassLayerShares;
         };
 
         template<typename Entry>
@@ -120,7 +127,7 @@ namespace Lynx
     };
 
     TerrainRenderer::TerrainRenderer(GraphicsContext& context, UploadQueue& uploads, MaterialTable& materials)
-        : m_Context(context), m_Uploads(uploads), m_Materials(materials)
+        : m_Context(context), m_Uploads(uploads), m_Materials(materials), m_Grass(context, uploads)
     {
         // The grid has one more vertex a side than quads, numbered row by row. Two triangles per quad,
         // counter-clockwise seen from above, split from the quad's first corner to the one opposite:
@@ -189,7 +196,7 @@ namespace Lynx
     }
 
     TerrainViews TerrainRenderer::Prepare(std::span<const ExtractedTerrain> terrains, const Frustum& camera, std::span<const Frustum, ShadowCascadeCount> sun,
-        const glm::vec3& cameraPosition)
+        const glm::vec3& cameraPosition, float pixelSize)
     {
         // Every tile of every terrain is a square of ground of its own to the GPU and to the picking of
         // patches. Tiles of one terrain share everything but their pictures and where they lie.
@@ -216,6 +223,16 @@ namespace Lynx
             shared.FinestRange = asset.GetTileSize() / static_cast<float>(asset.GetPatchesPerSide(0)) * FinestRangeInPatches;
             shared.HeightTexels = static_cast<float>(asset.GetHeightTexels());
             shared.WeightTexels = static_cast<float>(asset.GetWeightTexels());
+
+            if (const TerrainGrass& grass = asset.GetGrass(); grass.Grows())
+            {
+                const float steepest = glm::radians(std::clamp(grass.SteepestSlope, 0.0f, 90.0f));
+                shared.GrassLeastUp = std::cos(steepest);
+                shared.GrassThinsOver = std::cos(steepest * 0.8f) - std::cos(steepest);
+                shared.GrassRoot = glm::vec4(grass.RootColour, grass.FarthestDistance);
+                shared.GrassTip = glm::vec4(grass.TipColour, 0.0f);
+                shared.GrassLayerShares = glm::vec4(grass.LayerShares[0], grass.LayerShares[1], grass.LayerShares[2], grass.LayerShares[3]);
+            }
 
             const std::span<const TerrainLayer> layers = asset.GetLayers();
             shared.LayerCount = static_cast<uint32_t>(layers.size());
@@ -309,6 +326,12 @@ namespace Lynx
         finish(views.Camera);
         for (TerrainDraws& draws : views.Sun)
             finish(draws);
+
+        std::vector<GrassGround> grounds;
+        grounds.reserve(drawn.size());
+        for (uint32_t index = 0; index < drawn.size(); ++index)
+            grounds.push_back({ drawn[index].Asset, drawn[index].TileX, drawn[index].TileZ, gpuTerrains[index].Origin, index });
+        views.Grass = m_Grass.Prepare(grounds, m_Terrains.Address(), GrassView{ camera, cameraPosition, pixelSize });
         return views;
     }
 }

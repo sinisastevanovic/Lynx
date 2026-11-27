@@ -180,6 +180,21 @@ namespace Lynx
             }
         }
 
+        if (terrain.Grass.Grows())
+        {
+            const TerrainGrass& grass = terrain.Grass;
+            json["Grass"] = {
+                { "Density", grass.Density },
+                { "Height", grass.Height },
+                { "Width", grass.Width },
+                { "FarthestDistance", grass.FarthestDistance },
+                { "SteepestSlope", grass.SteepestSlope },
+                { "RootColour", std::array<float, 3>{ grass.RootColour.r, grass.RootColour.g, grass.RootColour.b } },
+                { "TipColour", std::array<float, 3>{ grass.TipColour.r, grass.TipColour.g, grass.TipColour.b } },
+                { "LayerShares", grass.LayerShares },
+            };
+        }
+
         std::ofstream file(filePath);
         file << json.dump(4);
         if (!file)
@@ -255,6 +270,30 @@ namespace Lynx
                 if (saved.contains("LayerShares") && saved["LayerShares"].is_array() && saved["LayerShares"].size() == rule.LayerShares.size())
                     rule.LayerShares = saved["LayerShares"].get<std::array<float, 4>>();
             }
+        }
+
+        if (json.contains("Grass") && json["Grass"].is_object())
+        {
+            const nlohmann::json& saved = json["Grass"];
+            TerrainGrass& grass = outTerrain.Grass;
+            grass.Density = saved.value("Density", grass.Density);
+            grass.Height = saved.value("Height", grass.Height);
+            grass.Width = saved.value("Width", grass.Width);
+            grass.FarthestDistance = saved.value("FarthestDistance", grass.FarthestDistance);
+            grass.SteepestSlope = saved.value("SteepestSlope", grass.SteepestSlope);
+
+            const auto colour = [&saved](const char* key, glm::vec3& into)
+            {
+                if (saved.contains(key) && saved[key].is_array() && saved[key].size() == 3 && saved[key][0].is_number())
+                {
+                    const std::array<float, 3> read = saved[key].get<std::array<float, 3>>();
+                    into = glm::vec3(read[0], read[1], read[2]);
+                }
+            };
+            colour("RootColour", grass.RootColour);
+            colour("TipColour", grass.TipColour);
+            if (saved.contains("LayerShares") && saved["LayerShares"].is_array() && saved["LayerShares"].size() == grass.LayerShares.size())
+                grass.LayerShares = saved["LayerShares"].get<std::array<float, 4>>();
         }
 
         const std::filesystem::path folder = TileFolder(filePath);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Asset.h"
+#include "TerrainGrass.h"
 #include "TerrainScatter.h"
 
 #include <glm/glm.hpp>
@@ -9,6 +10,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -142,6 +144,11 @@ namespace Lynx
         const std::vector<ScatterRule>& GetScatterRules() const { return m_ScatterRules; }
         uint32_t GetScatterVersion() const { return m_ScatterVersion; }
 
+        // The grass that grows on the terrain, see TerrainGrass. Part of the terrain and saved with it.
+        // Whoever draws the grass reads it every frame, so a change shows at once.
+        void SetGrass(const TerrainGrass& grass) { m_Grass = grass; }
+        const TerrainGrass& GetGrass() const { return m_Grass; }
+
         // A copy of a tile's heights and weights, to scatter over on another thread.
         TerrainTileCopy CopyTile(uint32_t tileX, uint32_t tileZ) const;
 
@@ -235,5 +242,11 @@ namespace Lynx
 
         // Set by reading a file, also one without rules: the rules there were are then replaced.
         bool m_HasPendingRules = false;
+
+        TerrainGrass m_Grass;
+
+        // The grass of a terrain that was read from a file, until it comes to the GPU: a file is read
+        // on any thread, and the grass is read by whoever draws it.
+        std::optional<TerrainGrass> m_PendingGrass;
     };
 }

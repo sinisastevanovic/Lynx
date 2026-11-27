@@ -305,19 +305,44 @@ build\bin\Debug\LynxSandboxGame.exe
   `Scene::IsScattering` says that it is not, and a benchmark waits for it. The terrain's panel in the
   editor has the list of rules. A benchmark with `TerrainScatter=1` scatters trees over its terrain:
   61,000 over 4 km² in 43 ms.
-- **Grass.** Step 3.14 of Renderer V2, in work. Grass is scattered like trees, but there would be a hundred
-  million clumps on a terrain, so a rule with a distance (`ScatterRule::FarthestDistance`, "Farthest
-  Distance" in the terrain's panel) stands only on the ground around the viewer: `TerrainScatterer` cuts
-  the terrain into squares of about 32 units, makes those within the distance plus one square
-  (`ScatterOverArea`, on its thread), each a patch of the component, and drops those more than two
-  squares beyond. So a square is there before it is seen. The viewer is the editor's camera, or the
-  game's main one. Rules with and without a distance do not share their places with each other.
+- **Scattered near the viewer.** A rule with a distance (`ScatterRule::FarthestDistance`, "Farthest
+  Distance" in the terrain's panel) stands only on the ground around the viewer, for what there is too
+  much of to hold for a whole terrain: flowers, stones, bushes. `TerrainScatterer` cuts the terrain into
+  squares of about 32 units, makes those within the distance plus one square (`ScatterOverArea`, on its
+  thread), each a patch of the component, and drops those more than two squares beyond. So a square is
+  there before it is seen. The viewer is the editor's camera, or the game's main one. Rules with and
+  without a distance do not share their places with each other. Grass was tried this way first, as
+  clumps of meshes (a benchmark's `Grass=<units between two clumps>`): 100 clumps a m² cost 9.6 ms
+  and still showed the ground, which is why grass is blades now.
+- **Grass.** Step 3.14 of Renderer V2. Grass is single blades that no one stores: the GPU makes those
+  around the camera anew in every frame and draws them, after "Procedural Grass in Ghost of Tsushima"
+  (Wohllaib, GDC 2021). It is part of the terrain asset (`TerrainGrass` in `Asset/TerrainGrass.h`,
+  `Terrain::SetGrass`, saved in the `.lxterrain`, "Grass" in the terrain's panel, where a change shows at
+  once): blades a square unit, the usual height and width, how far it is drawn, the steepest slope, the
+  colours at foot and tip, and how well it grows on each ground layer.
+  `Renderer/GrassRenderer`, a member of `TerrainRenderer`, cuts the ground into cells of about 8 units
+  and picks, on the CPU, those near the camera that are in view. The blades of a cell are numbered so
+  that any first part of them is spread evenly over it (the R2 sequence), and blade number n is the
+  same blade every time. A blade is never drawn thinner than a pixel: it is widened, and as many fewer
+  are drawn, the first ones, so the ground is as covered far away as close by and the count falls
+  with the distance. `GrassGrow.slang` (pass "GrassGrow", compute, 64 blades a group) makes each blade
+  from its number: where it stands, the terrain's height, layers and slope there (`Ground.slang`, which
+  `Terrain.slang` shares), its tuft, which gives the blades of a patch of ground a height, a colour and
+  a lean in common, and the view. Those that are seen go into one list, the near ones from the front
+  and the far ones from the back, counted into two draw commands. `GrassBlades.slang` draws them with
+  two indirect draws: a blade is a strip along a Bézier curve with no vertex data, 15 vertices near
+  and 7 far, turned towards the eye where it is seen edge-on. "GrassDepth" draws the depth after
+  culling and ambient occlusion have used the depth of what is solid, "Grass" the colour where the
+  depth is equal, so no blade is lit that is hidden. A blade is lit through `lightOn` like foliage:
+  light passes through, its normal is turned towards the ground's, its shadow is looked up as the
+  ground's, and its foot is darker. The wind leans it in the gusts that move the trees
+  (`tipDirection`). The terrain shader draws ground that grass grows on in the grass's colour, dark
+  close by and like a meadow from afar, so that the ground does not show between blades and no line
+  shows where they end. Grass casts no shadow, is not in the wireframe view, and a view without
+  perspective does not thin it. A frame makes at most 4 million blades.
   The Meadow benchmark walks through the forest at eye height (`CameraAboveGround=<units>` keeps a
-  benchmark's camera that high over the terrain) with grass from `grass_medium_01`: `Grass=<units
-  between two clumps>`, `GrassDistance=<units>`. Measured there, drawn to 60 units: 16 places a m² cost
-  1.8 ms, 44 cost 4.9 ms, 100 cost 9.6 ms, of which shadows are a third. 3.4 million clumps are
-  scattered in under half a second. Still missing: shading of its own, thinning and shrinking towards
-  the distance, shadows in the nearest cascade only, and wind.
+  benchmark's camera that high over the terrain): `GrassBlades=<blades a square unit>`,
+  `GrassDistance=<units>`. Measured there against 10.0 ms without grass, drawn to 80 units: 600 blades a m² (1.3 million made a frame) cost 2.2 ms, of which the depth is 0.9, the colour 1.2 and making them 0.07, and 1,200 cost 4.3 ms. Crowd, Features, Sponza and Terrain draw the same pictures as before it, and the terrain pass is 3 % slower (0.006 ms) for the grass it asks about. Still missing: shadows cast by grass, a blade that slides from the finer strip into the coarser, more than one kind of grass a terrain, and blades that give way to what walks through them.
 - **View modes.** A view of a scene can show one thing about the picture instead of the picture (`ViewMode` in
   `Renderer/ViewMode.h`: wireframe, unlit, lighting only, normals, level of detail, shadow cascades, motion, three of the TAA, ambient occlusion) and draw cut-outs whole
   (`ViewSettings::ShowCutOuts`). The settings belong to the view and travel with it (`ExtractedScene::Viewing`),

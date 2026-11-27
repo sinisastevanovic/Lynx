@@ -2,6 +2,7 @@
 
 #include "ExtractedScene.h"
 #include "Frustum.h"
+#include "GrassRenderer.h"
 #include "RenderPass.h"
 #include "Vulkan/GpuBuffer.h"
 
@@ -37,8 +38,10 @@ namespace Lynx
         // Picks the patches for the camera and for the sun's view of every cascade, and queues them for
         // upload. camera and sun are what each of them sees. The distance to the camera decides how fine
         // a patch is in every view: the ground's shadow is then cast by the ground as it is seen.
+        // pixelSize is how many units a pixel of the camera's view covers at a distance of one unit,
+        // zero without perspective: the grass of the terrains is laid out here too, see GrassRenderer.
         TerrainViews Prepare(std::span<const ExtractedTerrain> terrains, const Frustum& camera, std::span<const Frustum, ShadowCascadeCount> sun,
-            const glm::vec3& cameraPosition);
+            const glm::vec3& cameraPosition, float pixelSize);
 
     private:
         struct Selection;
@@ -57,5 +60,8 @@ namespace Lynx
         // The patches and the terrains of the frame, rewritten every frame.
         GpuBuffer m_Patches;
         GpuBuffer m_Terrains;
+
+        // The grass grows on the tiles of the frame and reads their pictures.
+        GrassRenderer m_Grass;
     };
 }

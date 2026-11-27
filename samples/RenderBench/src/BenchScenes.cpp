@@ -535,7 +535,7 @@ namespace
 }
 
 void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution, bool throughFile, bool isScattered, bool savesAsAsset,
-    float grassSpacing, float grassDistance)
+    float grassSpacing, float bladesPerUnit, float grassDistance)
 {
     // Hills from seven layers of noise, each twice as fine and half as high as the one before.
     const float highest = 0.12f * static_cast<float>(resolution);
@@ -674,6 +674,17 @@ void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution
     }
     if (!rules.empty())
         terrain->SetScatterRules(rules);
+
+    // Blades grow where the clumps would stand: on the forest floor, thinly on the third layer.
+    if (bladesPerUnit > 0.0f)
+    {
+        TerrainGrass grass;
+        grass.Density = bladesPerUnit;
+        grass.FarthestDistance = grassDistance;
+        grass.SteepestSlope = 35.0f;
+        grass.LayerShares = { 1.0f, 0.0f, 0.3f, 0.0f };
+        terrain->SetGrass(grass);
+    }
 
     if (savesAsAsset)
     {
