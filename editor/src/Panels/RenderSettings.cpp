@@ -74,6 +74,26 @@ namespace Lynx
                 ImGui::SetItemTooltip("How long what a pixel's occlusion was keeps counting. Longer takes more grain out of a moving picture and follows a change later. 0 keeps no history.");
             }
 
+            if (ImGui::CollapsingHeader("Contact Shadows", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                SunContactSettings& contact = renderer.GetSunContactSettings();
+                ImGui::Checkbox("Fine shadows of the sun", &contact.Enabled);
+                ImGui::SetItemTooltip("The shadows that are too fine for the shadow maps, found on screen: grass, and where things touch the ground.");
+
+                ImGui::BeginDisabled(!contact.Enabled);
+                ImGui::Checkbox("In scenes without grass too", &contact.Everywhere);
+                ImGui::SetItemTooltip("Grass has no other shadow. Everything else has the shadow maps, and gets these on top.");
+
+                ImGui::DragFloat("Reach##contact", &contact.Reach, 0.01f, 0.05f, 5.0f);
+                ImGui::SetItemTooltip("How far towards the sun something counts as standing in its way.");
+
+                int steps = static_cast<int>(contact.Steps);
+                if (ImGui::SliderInt("Steps", &steps, 4, 64))
+                    contact.Steps = static_cast<uint32_t>(steps);
+                ImGui::SetItemTooltip("In how many steps that way is walked. Fewer is grainier and misses thin things.");
+                ImGui::EndDisabled();
+            }
+
             if (ImGui::CollapsingHeader("Level of Detail", ImGuiTreeNodeFlags_DefaultOpen))
             {
                 LodSettings& lods = renderer.GetLodSettings();

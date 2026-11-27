@@ -422,8 +422,10 @@ namespace Lynx
         bool Enabled = true;
 
         // In every frame, not only in those that draw grass. Grass has no other shadow. Everything
-        // else has the shadow maps, and whether it gains from these shadows too is not decided yet.
-        bool Everywhere = false;
+        // else has the shadow maps and gets these on top, where things touch: on since 27 November
+        // 2026, to be judged in use. It costs 0.05 to 0.06 ms a frame at 1080p, which is 8 % of
+        // the smallest scenes.
+        bool Everywhere = true;
 
         // How far towards the sun something counts as standing in its way, in the scene's units:
         // about as far as a blade of grass is tall. And in how many steps that way is walked.

@@ -67,6 +67,18 @@ float sunPast(int2 pixel)
     // taken to be that thick.
     float thickness = 2.0 * abs(start.z - start.z * startClip.w / (startClip.w + constants.reach)) / float(constants.steps);
 
+    // The depth buffer holds one depth a pixel, and the ray passes anywhere through a pixel. On the
+    // surface the pixel itself lies on, the two differ by up to half of what the depth changes by
+    // from one pixel to the next, each way: a ray that runs along its own surface would find that
+    // surface in its way in every other pixel, as grain over everything the sun grazes. So what is
+    // nearer than the ray by less than that counts as the surface itself. The smaller of the changes
+    // to the two sides is taken, so that an edge next to the pixel does not count as a slope.
+    float left = textures[constants.depthTexture].Load(int3(pixel - int2(1, 0), 0)).r;
+    float right = textures[constants.depthTexture].Load(int3(pixel + int2(1, 0), 0)).r;
+    float up = textures[constants.depthTexture].Load(int3(pixel - int2(0, 1), 0)).r;
+    float down = textures[constants.depthTexture].Load(int3(pixel + int2(0, 1), 0)).r;
+    float ownSurface = min(abs(left - depth), abs(right - depth)) + min(abs(up - depth), abs(down - depth));
+
     float first = saturate(constants.nearest / constants.reach);
     float shift = noiseOfPixel(float2(pixel) + scene.noiseShift);
     for (uint index = 0; index < constants.steps; ++index)
@@ -82,7 +94,7 @@ float sunPast(int2 pixel)
             continue;
 
         float nearer = textures[constants.depthTexture].Load(int3(there, 0)).r - place.z;
-        if (nearer > 0.0 && nearer < thickness)
+        if (nearer > ownSurface && nearer < thickness + ownSurface)
             return 0.0;
     }
     return 1.0;

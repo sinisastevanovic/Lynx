@@ -369,10 +369,16 @@ build\bin\Debug\LynxSandboxGame.exe
   that lights surfaces hands over its place in the texture table, the shader fills
   `LitSurface::openToSun` with `openToSunAt(texture, pixel)`, and `lightOn` multiplies the sun's
   shadow by it. It is the shadow of grass, whose blades are thinner than a texel of a shadow map. It
-  knows only what is on screen. `SunContactSettings` (`Renderer::GetSunContactSettings`): it runs in
-  frames that draw grass, and with `Everywhere` in all, which nothing has been judged with yet. A
-  benchmark takes `ContactShadows=0`, `ContactShadowsEverywhere=1`, `ContactShadowSteps`,
-  `ContactShadowReach`. It costs 0.06 ms at 1080p. What is see-through takes itself as open.
+  knows only what is on screen. `SunContactSettings` (`Renderer::GetSunContactSettings`): with
+  `Everywhere`, the default since 27 November 2026 and still to be judged in use, it runs in every
+  frame, otherwise only in those that draw grass. "Contact Shadows" in the render settings panel. A
+  benchmark takes `ContactShadows=0`, `ContactShadowsEverywhere=0`, `ContactShadowSteps`,
+  `ContactShadowReach`. It costs 0.05 to 0.06 ms at 1080p, 8 % of Sponza's frame. Away from grass it
+  changes under 1 % of Sponza's pixels: under arches, at the feet and heads of columns. What is
+  nearer than the ray by less than the depth changes from one pixel to the next counts as the
+  pixel's own surface, or everything the sun grazes is grainy. `lightOn` multiplies only where the
+  factor is under one: a multiplication by one changed how the lit shaders round, in every scene.
+  What is see-through takes itself as open.
 - **Fitted cascades.** The cascades are shared out over the stretch of the view that holds something, not over
   everything up to the shadow distance (`ShadowSettings::FitsToView`). `Passes/DepthRangePass` finds the nearest
   and farthest depth of the finished depth buffer with a compute shader, and the CPU reads them three frames later
