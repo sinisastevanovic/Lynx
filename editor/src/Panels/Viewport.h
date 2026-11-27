@@ -2,6 +2,7 @@
 #include <glm/vec2.hpp>
 
 #include "EditorPanel.h"
+#include "../Camera/EditorCamera.h"
 
 namespace Lynx
 {
@@ -37,6 +38,9 @@ namespace Lynx
         bool m_IsFocused = false;
         bool m_IsHovered = false;
         bool m_IsClicked = false;
+
+        // What the scene is looked at through while it is not played.
+        EditorCamera m_Camera;
     };
 
 }

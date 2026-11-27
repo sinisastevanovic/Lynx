@@ -12,7 +12,7 @@
 
 namespace Lynx
 {
-    class EditorCamera;
+    struct EditorView;
     class FrameProfiler;
     class Material;
     class Renderer;
@@ -35,7 +35,7 @@ namespace Lynx
         ViewSettings& GetViewSettings() { return m_Viewing; }
 
         // Both have to be called inside a frame of the renderer.
-        void RenderEditor(EditorCamera& camera, float deltaTime);
+        void RenderEditor(const EditorView& view, float deltaTime);
 
         // Draws from the scene's primary camera, and nothing if it has none.
         // physicsAlpha is how far the frame lies between the last two physics steps, from 0 to 1.

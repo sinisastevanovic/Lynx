@@ -52,7 +52,6 @@ namespace Lynx
 
         friend class Engine;
         friend class EditorLayer;
-        friend class EditorCamera;
         friend class Window;
         friend class Viewport;
     };

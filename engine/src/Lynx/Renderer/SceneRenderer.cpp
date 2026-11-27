@@ -1,7 +1,7 @@
 #include "SceneRenderer.h"
 
 #include "DebugRenderer.h"
-#include "EditorCamera.h"
+#include "EditorView.h"
 #include "GpuScene.h"
 #include "Renderer.h"
 #include "Lynx/Asset/StaticMesh.h"
@@ -373,16 +373,12 @@ namespace Lynx
         }
     }
 
-    void SceneRenderer::RenderEditor(EditorCamera& camera, float deltaTime)
+    void SceneRenderer::RenderEditor(const EditorView& view, float deltaTime)
     {
         if (!m_Scene)
             return;
 
-        if (m_ViewportDirty)
-            camera.SetViewportSize(m_ViewportWidth, m_ViewportHeight);
-        m_ViewportDirty = false;
-
-        Extract(camera.GetView(), camera.GetProjection(), camera.GetPosition(), deltaTime, true, 0.0f);
+        Extract(view.View, view.Projection, view.Position, deltaTime, true, 0.0f);
         m_Renderer.RenderScene(m_Extracted);
     }
 

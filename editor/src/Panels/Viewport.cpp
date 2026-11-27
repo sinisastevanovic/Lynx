@@ -44,7 +44,6 @@ namespace Lynx
         // it back. The game stood still from the first click on, with no way out but ending play.
         const bool gameHoldsMouse = Engine::Get().GetSceneState() == SceneState::Play && Input::GetCursorMode() == CursorMode::Locked;
         Engine::Get().SetBlockEvents(!m_IsFocused && !gameHoldsMouse);
-        Engine::Get().GetEditorCamera().SetViewportFocused(m_IsHovered && m_IsFocused);
 
         if (m_IsFocused && Engine::Get().GetSceneState() != SceneState::Play)
         {
@@ -67,6 +66,25 @@ namespace Lynx
 
         if (viewportSize.x > 0 && viewportSize.y > 0)
             renderer.EnsureEditorViewport((uint32_t)viewportSize.x, (uint32_t)viewportSize.y);
+
+        // The camera is steered here and handed to the engine, which draws the scene from it later
+        // in this frame.
+        if (Engine::Get().GetSceneState() != SceneState::Play)
+        {
+            EditorCameraInput cameraInput;
+            if (m_IsHovered && m_IsFocused)
+            {
+                const ImGuiIO& io = ImGui::GetIO();
+                cameraInput.MouseDelta = { io.MouseDelta.x, io.MouseDelta.y };
+                cameraInput.Wheel = io.MouseWheel;
+                cameraInput.IsMiddleButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Middle);
+                cameraInput.IsShiftDown = io.KeyShift;
+                cameraInput.IsControlDown = io.KeyCtrl;
+            }
+            m_Camera.SetViewportSize(viewportSize.x, viewportSize.y);
+            m_Camera.Update(cameraInput);
+            Engine::Get().SetEditorView(m_Camera.GetView());
+        }
         
         const ImTextureID texture = static_cast<ImTextureID>(renderer.GetViewportImGuiTexture());
         if (texture)
@@ -208,9 +226,8 @@ namespace Lynx
 
             ImGuizmo::SetRect(m_Bounds[0].x, m_Bounds[0].y, viewportSize.x, viewportSize.y);
 
-            auto& camera = Engine::Get().GetEditorCamera();
-            const glm::mat4& cameraView = camera.GetViewMatrix();
-            const glm::mat4& cameraProjection = camera.GetProjection();
+            const glm::mat4& cameraView = m_Camera.GetViewMatrix();
+            const glm::mat4& cameraProjection = m_Camera.GetProjection();
 
             auto scene = Engine::Get().GetActiveScene();
             auto& tc = scene->Reg().get<TransformComponent>(m_Selection);

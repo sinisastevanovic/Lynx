@@ -55,8 +55,6 @@ namespace Lynx
         m_AssetRegistry->LoadRegistry();
         m_AssetManager = std::make_unique<AssetManager>(m_AssetRegistry.get(), *m_ContentPaths);
         
-        m_EditorCamera = EditorCamera(45.0f, (float)m_Window->GetWidth() / (float)m_Window->GetHeight(), 0.1f, 1000.0f);
-
         m_Renderer = std::make_unique<Renderer>(m_Window->GetNativeWindow(), m_Profiler, *m_AssetManager, editorMode);
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
@@ -207,11 +205,10 @@ namespace Lynx
             // TODO: We should load all the textures and meshes before we run the scene!!!
             if (m_SceneState == SceneState::Edit)
             {
-                m_EditorCamera.OnUpdate(m_UnscaledDeltaTime);
-                m_Scene->OnUpdateEditor(m_UnscaledDeltaTime, m_EditorCamera.GetPosition());
+                m_Scene->OnUpdateEditor(m_UnscaledDeltaTime, m_EditorView.Position);
                 
                 if (isFrameOpen)
-                    m_SceneRenderer->RenderEditor(m_EditorCamera, m_UnscaledDeltaTime);
+                    m_SceneRenderer->RenderEditor(m_EditorView, m_UnscaledDeltaTime);
             }
             else if (m_SceneState == SceneState::Play)
             {
@@ -398,7 +395,6 @@ namespace Lynx
 
     void Engine::OnEvent(Event& e)
     {
-        m_EditorCamera.OnEvent(e);
 
         EventDispatcher dispatcher(e);
         dispatcher.Dispatch<KeyPressedEvent>([this](KeyPressedEvent& event)

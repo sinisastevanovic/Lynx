@@ -9,7 +9,7 @@
 #include "Project/Project.h"
 #include "Renderer/Renderer.h"
 #include "Event/Event.h"
-#include "Lynx/Renderer/EditorCamera.h"
+#include "Lynx/Renderer/EditorView.h"
 #include "Renderer/SceneRenderer.h"
 #include "Renderer/Shader/ShaderCompiler.h"
 #include "Renderer/ShaderCache.h"
@@ -20,7 +20,6 @@
 namespace Lynx
 {
     class IGameModule;
-    class EditorCamera;
     class Renderer;
     class Scene;
     class ScriptEngine;
@@ -69,7 +68,10 @@ namespace Lynx
         Renderer& GetRenderer() { return *m_Renderer; }
         SceneRenderer& GetSceneRenderer() { return *m_SceneRenderer; }
         ScriptEngine* GetScriptEngine() { return m_ScriptEngine.get(); }
-        EditorCamera& GetEditorCamera() { return m_EditorCamera; }
+        // Where the editor looks at the scene from while it is not played. The editor owns the
+        // camera and says so every frame, before the scene is drawn.
+        void SetEditorView(const EditorView& view) { m_EditorView = view; }
+        const EditorView& GetEditorView() const { return m_EditorView; }
         TypeRegistry& GetComponentRegistry() { return m_ComponentRegistry;}
         GameTypeRegistry GetGameRegistry() { return GameTypeRegistry(m_ComponentRegistry); }
         
@@ -146,7 +148,7 @@ namespace Lynx
         std::unique_ptr<SceneRenderer> m_SceneRenderer;
         TypeRegistry m_ComponentRegistry;
         
-        EditorCamera m_EditorCamera;
+        EditorView m_EditorView;
         
         bool m_IsRunning = true;
 
