@@ -83,6 +83,9 @@ static const float grassCover = 0.9;
 static const float underGrassNear = 0.7;
 static const float meadowFromAfar = 0.55;
 
+// The brightness of ground that leaves the grass's colour under it as it is.
+static const float usualGroundBrightness = 0.2;
+
 // A number from 0 to 1 for a place on a grid, the same every time.
 float numberAtCorner(float2 corner)
 {
@@ -297,6 +300,10 @@ float4 terrainColour(TerrainVaryings input)
         growsGrass *= grassOnSlope(normal.y, terrain.grassLeastUp, terrain.grassThinsOver);
         float towardsTheEnd = saturate(distance(scene.cameraPosition.xyz, input.worldPosition) / terrain.grassRoot.w);
         float3 underGrass = lerp(terrain.grassRoot.rgb * underGrassNear, lerp(terrain.grassRoot.rgb, terrain.grassTip.rgb, meadowFromAfar), towardsTheEnd);
+
+        // The ground keeps its lights and darks under the green: a flat colour reads as paint.
+        float groundBrightness = dot(surface.albedo, float3(0.2126, 0.7152, 0.0722));
+        underGrass *= clamp(groundBrightness / usualGroundBrightness, 0.5, 1.6);
         float covered = grassCover * saturate(growsGrass);
         surface.albedo = lerp(surface.albedo, underGrass, covered);
         surface.metallic *= 1.0 - covered;

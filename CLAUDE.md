@@ -335,9 +335,9 @@ build\bin\Debug\LynxSandboxGame.exe
   culling and ambient occlusion have used the depth of what is solid, "Grass" the colour where the
   depth is equal, so no blade is lit that is hidden. A blade is lit through `lightOn` like foliage:
   light passes through, its normal is turned towards the ground's, its shadow is looked up as the
-  ground's, and its foot is darker. The wind leans it in the gusts that move the trees
+  ground's, and it is darker towards its foot, more under a low sun (`amongBlades`), in place of the shadow the blades around it would cast. The wind leans it in the gusts that move the trees
   (`tipDirection`). The terrain shader draws ground that grass grows on in the grass's colour, dark
-  close by and like a meadow from afar, so that the ground does not show between blades and no line
+  close by and like a meadow from afar, with the lights and darks of its own texture kept, so that the ground does not show between blades and no line
   shows where they end. Grass casts no shadow, is not in the wireframe view, and a view without
   perspective does not thin it. A frame makes at most 4 million blades.
   The Meadow benchmark walks through the forest at eye height (`CameraAboveGround=<units>` keeps a

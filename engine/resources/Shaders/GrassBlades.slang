@@ -46,6 +46,13 @@ static const float groundNormalShare = 0.7;
 // How little of the sky's light reaches the foot of a blade past the blades around it.
 static const float leastOpenAtFoot = 0.3;
 
+// Grass casts no shadow, so the blades around a blade do not keep the sun off it. In their place the
+// sun's light fades towards the foot: to this share under a high sun and to the second under a low
+// one, which reaches less deep into a meadow. Full light from this share of the way up.
+static const float sunAtFootHighSun = 0.5;
+static const float sunAtFootLowSun = 0.2;
+static const float fullSunFrom = 0.75;
+
 // Beyond this distance a blade mirrors as the ground under it faces: its own normal would glitter.
 static const float mirrorsAsGroundFrom = 40.0;
 
@@ -201,7 +208,6 @@ float4 bladeColour(BladeVaryings input)
     surface.diffuseNormal = normalize(lerp(normal, ground, groundNormalShare));
     surface.albedo = input.albedo;
     surface.roughness = 0.65;
-    surface.lightThrough = lightThroughOf(surface.albedo);
     surface.openInCrown = lerp(leastOpenAtFoot, 1.0, input.along);
 
     float3 shown;
@@ -210,6 +216,13 @@ float4 bladeColour(BladeVaryings input)
 
     if (constants.viewMode == viewLightingOnly)
         surface = inLightAlone(surface);
+
+    // The shadow of the blades around it, as less of everything the blade does with the sun's
+    // light. The sky's light has openInCrown for the same.
+    float sunHeight = saturate(dot(ground, normalize(-scene.lightDirection.xyz)));
+    float amongBlades = lerp(lerp(sunAtFootLowSun, sunAtFootHighSun, sunHeight), 1.0, smoothstep(0.0, fullSunFrom, input.along));
+    surface.albedo *= amongBlades;
+    surface.lightThrough = lightThroughOf(surface.albedo);
 
     // The picture of how open pixels are to the sky is made before the grass is drawn, so this is
     // how open the ground behind the blade is: under a tree, less.
