@@ -41,6 +41,11 @@ namespace Lynx
         // How well it grows on each of the terrain's layers of ground, 0 to 1. A place counts with
         // the mix of layers it has. A terrain without layers counts as the first layer everywhere.
         std::array<float, 4> LayerShares{ 1.0f, 1.0f, 1.0f, 1.0f };
+
+        // The farthest from the camera it is drawn, in units. Zero for however far away, which is
+        // for trees and rocks. With a distance, for grass and the like, the kind stands only on the
+        // ground around the viewer: there may then be far more of it than a whole terrain could hold.
+        float FarthestDistance = 0.0f;
     };
 
     // A copy of what scattering needs of one tile of a terrain: its heights and the weights of its

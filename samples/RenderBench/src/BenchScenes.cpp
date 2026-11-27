@@ -413,7 +413,9 @@ void CreateTrees(Scene& scene, AssetManager& assetManager, uint32_t count, Trees
     const float origin = -0.5f * spacing * static_cast<float>(side - 1);
 
     ScatterComponent scattered;
-    scattered.Kinds = meshes;
+    for (const std::shared_ptr<StaticMesh>& mesh : meshes)
+        scattered.Kinds.push_back({ mesh });
+    std::vector<ScatterInstance> instances;
 
     for (uint32_t index = 0; index < count; ++index)
     {
@@ -439,11 +441,12 @@ void CreateTrees(Scene& scene, AssetManager& assetManager, uint32_t count, Trees
                 CreateMeshEntity(scene, "Tree", meshes[kind], nullptr, position, TurnedAroundUp(instance.Turns()), glm::vec3(instance.Size()));
                 break;
             case TreesAs::Scattered:
-                scattered.Instances.push_back(instance);
+                instances.push_back(instance);
                 break;
         }
     }
 
+    scattered.Patches[0] = std::make_shared<const std::vector<ScatterInstance>>(std::move(instances));
     if (as == TreesAs::Scattered)
         scene.CreateEntity("Trees").AddComponent<ScatterComponent>(std::move(scattered));
 
@@ -531,7 +534,8 @@ namespace
     }
 }
 
-void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution, bool throughFile, bool isScattered, bool savesAsAsset)
+void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution, bool throughFile, bool isScattered, bool savesAsAsset,
+    float grassSpacing, float grassDistance)
 {
     // Hills from seven layers of noise, each twice as fine and half as high as the one before.
     const float highest = 0.12f * static_cast<float>(resolution);
@@ -622,29 +626,54 @@ void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution
 
     // A forest by rules: pines and firs share their places on the forest floor and the mud, saplings
     // stand closer and also where it is steeper. Nothing grows on rock.
+    const auto rule = [&assetManager](const std::string& path, float spacing, float density, float steepest, std::array<float, 4> layerShares)
+    {
+        ScatterRule made;
+        made.Mesh = assetManager.GetProjectAsset<StaticMesh>(path, AssetLoadMode::Blocking);
+        if (!made.Mesh)
+            LX_ERROR("RenderBench: cannot load {0}. The models of trees and grass are fetched by tools/fetch-polyhaven.ps1.", path);
+        made.Spacing = spacing;
+        made.Density = density;
+        made.SteepestSlope = steepest;
+        made.LayerShares = layerShares;
+        return made;
+    };
+    std::vector<ScatterRule> rules;
     if (isScattered)
     {
-        const auto rule = [&assetManager](const char* path, float spacing, float density, float steepest, std::array<float, 4> layerShares)
-        {
-            ScatterRule made;
-            made.Mesh = assetManager.GetProjectAsset<StaticMesh>(path, AssetLoadMode::Blocking);
-            if (!made.Mesh)
-                LX_ERROR("RenderBench: cannot load {0}. The tree models are fetched by tools/fetch-polyhaven.ps1.", path);
-            made.Spacing = spacing;
-            made.Density = density;
-            made.SteepestSlope = steepest;
-            made.LayerShares = layerShares;
-            return made;
-        };
-        const ScatterRule rules[] = {
-            rule("Models/pine_tree_01/pine_tree_01_a.gltf", 14.0f, 0.35f, 25.0f, { 1.0f, 0.0f, 0.5f, 0.0f }),
-            rule("Models/fir_tree_01/fir_tree_01_a.gltf", 14.0f, 0.35f, 25.0f, { 1.0f, 0.0f, 0.5f, 0.0f }),
-            rule("Models/fir_tree_01/fir_tree_01_b.gltf", 14.0f, 0.2f, 25.0f, { 1.0f, 0.0f, 0.5f, 0.0f }),
-            rule("Models/fir_sapling_medium/fir_sapling_medium_a.gltf", 6.0f, 0.3f, 32.0f, { 1.0f, 0.0f, 1.0f, 0.0f }),
-            rule("Models/fir_sapling_medium/fir_sapling_medium_b.gltf", 6.0f, 0.2f, 32.0f, { 1.0f, 0.0f, 1.0f, 0.0f }),
-        };
-        terrain->SetScatterRules(rules);
+        rules.push_back(rule("Models/pine_tree_01/pine_tree_01_a.gltf", 14.0f, 0.35f, 25.0f, { 1.0f, 0.0f, 0.5f, 0.0f }));
+        rules.push_back(rule("Models/fir_tree_01/fir_tree_01_a.gltf", 14.0f, 0.35f, 25.0f, { 1.0f, 0.0f, 0.5f, 0.0f }));
+        rules.push_back(rule("Models/fir_tree_01/fir_tree_01_b.gltf", 14.0f, 0.2f, 25.0f, { 1.0f, 0.0f, 0.5f, 0.0f }));
+        rules.push_back(rule("Models/fir_sapling_medium/fir_sapling_medium_a.gltf", 6.0f, 0.3f, 32.0f, { 1.0f, 0.0f, 1.0f, 0.0f }));
+        rules.push_back(rule("Models/fir_sapling_medium/fir_sapling_medium_b.gltf", 6.0f, 0.2f, 32.0f, { 1.0f, 0.0f, 1.0f, 0.0f }));
     }
+
+    // Grass: the clumps of one model share their places, the small ones most of them. A clump is
+    // from 28 to 6,422 triangles, so how often each stands decides what the grass costs: this mix
+    // comes to about 300 triangles a place.
+    if (grassSpacing > 0.0f)
+    {
+        struct Clump
+        {
+            const char* Name;
+            float Share;
+        };
+        const Clump clumps[] = {
+            { "tiny_a", 0.08f }, { "tiny_b", 0.08f }, { "tiny_c", 0.08f }, { "tiny_d", 0.08f }, { "tiny_e", 0.08f }, { "tiny_f", 0.08f },
+            { "tall_a", 0.12f }, { "tall_b", 0.12f }, { "tall_c", 0.12f },
+            { "small_a", 0.06f }, { "small_b", 0.06f }, { "mid_b", 0.03f }, { "large_b", 0.01f },
+        };
+        for (const Clump& clump : clumps)
+        {
+            ScatterRule grass = rule(std::string("Models/grass_medium_01/grass_medium_01_") + clump.Name + ".gltf", grassSpacing, clump.Share, 35.0f, { 1.0f, 0.0f, 0.3f, 0.0f });
+            grass.SmallestSize = 0.8f;
+            grass.LargestSize = 1.4f;
+            grass.FarthestDistance = grassDistance;
+            rules.push_back(grass);
+        }
+    }
+    if (!rules.empty())
+        terrain->SetScatterRules(rules);
 
     if (savesAsAsset)
     {
@@ -697,6 +726,27 @@ namespace
             return { terrain.Terrain.Get(), transform.GetTranslation(), entity };
         }
         return {};
+    }
+}
+
+void KeepCameraAboveGround(Scene& scene, float height)
+{
+    const FoundTerrain terrain = FindTerrain(scene);
+    if (!terrain.Asset || !terrain.Asset->IsLoaded())
+        return;
+
+    const auto cameras = scene.Reg().view<TransformComponent, CameraComponent>();
+    for (const auto entity : cameras)
+    {
+        if (!cameras.get<CameraComponent>(entity).Primary)
+            continue;
+
+        TransformComponent& transform = cameras.get<TransformComponent>(entity);
+        glm::vec3 place = transform.GetTranslation();
+        place.y = terrain.Origin.y + terrain.Asset->GetHeightAtPlace(place.x - terrain.Origin.x, place.z - terrain.Origin.z) + height;
+        transform.SetTranslation(place);
+        transform.PreviousTranslation = place;
+        return;
     }
 }
 

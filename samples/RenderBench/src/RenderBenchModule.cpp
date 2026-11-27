@@ -146,8 +146,9 @@ public:
         }
 
         if (const uint32_t terrain = count("Terrain"))
+            // Grass=<units between two clumps> grows grass on the terrain, GrassDistance=<units> is how far it is drawn.
             CreateTerrain(scene, assetManager, terrain, settings.Parameter("TerrainThroughFile", 0.0) > 0.0, settings.Parameter("TerrainScatter", 0.0) > 0.0,
-                settings.Parameter("TerrainSaveAsset", 0.0) > 0.0);
+                settings.Parameter("TerrainSaveAsset", 0.0) > 0.0, static_cast<float>(settings.Parameter("Grass", 0.0)), static_cast<float>(settings.Parameter("GrassDistance", 60.0)));
 
         if (const uint32_t balls = count("TerrainBalls"))
             m_TerrainPhysics.emplace(scene, balls);
@@ -173,6 +174,10 @@ public:
         Engine& engine = Engine::Get();
         if (m_FreeCamera)
             m_FreeCamera->Update(*engine.GetActiveScene(), deltaTime);
+
+        // CameraAboveGround=<units> makes a benchmark's camera walk over the terrain at that height.
+        else if (const double height = m_Settings ? m_Settings->Parameter("CameraAboveGround", 0.0) : 0.0; height > 0.0)
+            KeepCameraAboveGround(*engine.GetActiveScene(), static_cast<float>(height));
         if (m_Crowd)
             m_Crowd->Update(*engine.GetActiveScene(), deltaTime);
         if (m_MotionProps)

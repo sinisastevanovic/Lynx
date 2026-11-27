@@ -114,6 +114,9 @@ namespace Lynx
     // The scattered instances are sorted into square cells of ground. Every frame the CPU leaves out
     // the cells that neither the camera nor a cascade of the sun's shadow can see, so culling on the
     // GPU tests what is left, and the list of drawn instances has room for that and no more.
+    // They come in sets, each with a stretch of the buffer to itself: a set that comes or goes leaves
+    // the others where they are, with what the GPU knows about them. So grass can come and go by the
+    // square around the camera while a forest of trees stays put.
     class GpuScene
     {
     public:
@@ -185,19 +188,20 @@ namespace Lynx
         void Remove(Range range);
         void SetTransform(Range range, const glm::mat4& transform);
 
-        // Adds scattered instances. An instance names its kind by its number in the list of meshes, and
-        // is drawn with that mesh's own materials. An instance whose kind is not in the list, or whose
-        // mesh is null, is left out, and so are see-through submeshes. The meshes have to be loaded.
-        // Returns what to hand to RemoveScatter.
+        // Adds a set of scattered instances. An instance names its kind by its number in the list of
+        // kinds, and is drawn with that kind's mesh in the mesh's own materials. An instance whose kind
+        // is not in the list, or whose mesh is null, is left out, and so are see-through submeshes.
+        // The meshes have to be loaded. Returns what to hand to RemoveScatter.
         //
-        // Every call, and every removal, lays all scattered instances out anew: fine for a few sets
-        // that change rarely, not for many that come and go.
-        uint32_t AddScatter(std::span<const std::shared_ptr<StaticMesh>> kinds, std::span<const ScatterInstance> instances);
+        // The set is laid out once, where the buffer has room, and the other sets are left alone.
+        // When one set takes the place of another, add the new one first: the kinds they share then
+        // never lose their last user in between.
+        uint32_t AddScatter(std::span<const ScatteredKind> kinds, std::span<const ScatterInstance> instances);
         void RemoveScatter(uint32_t scatter);
 
         // The address shaders read the scattered instances from, one ScatterInstance each, and zero if
-        // there are none. Lays them out first if they changed, so it is right for the frame to come.
-        uint64_t ScatterInstanceAddress();
+        // there are none.
+        uint64_t ScatterInstanceAddress() const;
 
         // Makes culling count first, or never, whatever the size of the scene: for measuring one way
         // against the other. Without a value, which is how it starts, the size of the scene decides.
@@ -228,37 +232,10 @@ namespace Lynx
             MeshDrawKind Kind;
             bool IsTranslucent = false;
 
-            // How many scattered instances are drawn with the batch, and whether a kind of them uses it:
-            // a batch that does stays, with or without places.
+            // How many scattered instances are drawn with the batch, and how many kinds of them use
+            // it: a batch that is used by one stays, with or without places.
             uint32_t ScatterInstances = 0;
-            bool IsScattered = false;
-        };
-
-        // The scattered instances of one call to AddScatter, as they were handed in.
-        struct ScatterSet
-        {
-            std::vector<std::shared_ptr<StaticMesh>> Kinds;
-            std::vector<ScatterInstance> Instances;
-        };
-
-        // One submesh of a kind of scattered instance: the batch it is drawn with and the place that
-        // holds its geometry and material. Has to match ScatterBatch in Cull.slang.
-        struct ScatterBatch
-        {
-            uint32_t Batch = 0;
-            uint32_t SharedPlace = 0;
-        };
-
-        // A kind of scattered instance: a mesh, and where the list of scatter batches has its submeshes.
-        struct ScatterKind
-        {
-            std::shared_ptr<StaticMesh> Mesh;
-            uint32_t FirstBatch = 0;
-            uint32_t BatchCount = 0;
-            uint32_t InstanceCount = 0;
-
-            // How far the mesh reaches from where an instance of it stands, at a size of one.
-            float Reach = 0.0f;
+            uint32_t ScatterKinds = 0;
         };
 
         // The scattered instances that stand on one square of ground. They lie next to each other in
@@ -274,6 +251,46 @@ namespace Lynx
 
             // The submeshes of all its instances together: what one view draws of it at most.
             uint32_t SubmeshCount = 0;
+
+            // The farthest from the camera that any of its instances is drawn. Zero for however far.
+            float FarthestDistance = 0.0f;
+        };
+
+        // The scattered instances of one call to AddScatter: a stretch of the list of all of them,
+        // sorted into cells, and how many of them are of which kind.
+        struct ScatterSet
+        {
+            uint32_t First = 0;
+            uint32_t Count = 0;
+            std::vector<ScatterCell> Cells;
+
+            // Every kind the set was handed, by its number in the list of kinds here, with how many
+            // of the set's instances are of it. A kind stays for as long as a set names it.
+            std::vector<std::pair<uint32_t, uint32_t>> Kinds;
+        };
+
+        // One submesh of a kind of scattered instance: the batch it is drawn with and the place that
+        // holds its geometry and material. Has to match ScatterBatch in Cull.slang.
+        struct ScatterBatch
+        {
+            uint32_t Batch = 0;
+            uint32_t SharedPlace = 0;
+        };
+
+        // A kind of scattered instance: a mesh and how far it is drawn, and where the list of scatter
+        // batches has its submeshes. A kind that no set names any more has no mesh, and its number
+        // goes to the next new kind.
+        struct ScatterKind
+        {
+            std::shared_ptr<StaticMesh> Mesh;
+            float FarthestDistance = 0.0f;
+            uint32_t FirstBatch = 0;
+            uint32_t BatchCount = 0;
+            uint32_t InstanceCount = 0;
+            uint32_t Sets = 0;
+
+            // How far the mesh reaches from where an instance of it stands, at a size of one.
+            float Reach = 0.0f;
         };
 
         // A piece of a cell that one group of culling's threads tests, with the views that can see the
@@ -327,8 +344,10 @@ namespace Lynx
         uint32_t TakePlaces(uint32_t count);
         uint32_t BatchFor(const std::shared_ptr<StaticMesh>& mesh, uint32_t submeshIndex, const std::shared_ptr<Material>& material);
         void ReleaseBatchIfUnused(uint32_t batchIndex);
-        void LayOutScatter();
-        uint32_t ScatterKindFor(const std::shared_ptr<StaticMesh>& mesh);
+        uint32_t ScatterKindFor(const ScatteredKind& wanted);
+        void ReleaseScatterKind(uint32_t kindIndex);
+        uint32_t TakeScatterStretch(uint32_t count);
+        void GiveBackScatterStretch(uint32_t first, uint32_t count);
         void UploadChanges();
         uint32_t CullSeeThrough(const Frustum& camera, const glm::vec3& cameraPosition, uint32_t roomForTheRest, CommandCopy& counted);
         void ReadCounters(const CommandCopy& copy, Frame& frame) const;
@@ -390,17 +409,19 @@ namespace Lynx
 
         std::vector<TransparentDraw> m_TransparentDraws;
 
-        // What was handed in, by the number AddScatter returned, in the order they are laid out in.
+        // The sets, by the number AddScatter returned.
         std::map<uint32_t, ScatterSet> m_ScatterSets;
         uint32_t m_NextScatter = 0;
-        bool m_ScatterIsStale = false;
 
-        // Laid out from the sets: every kind there is, their submeshes, and all instances in one list
-        // with the kinds numbered as in the list of kinds here.
+        // Every kind the sets name and the submeshes of the kinds, and all instances in one list, as
+        // the buffer holds it, with the kinds numbered as in the list of kinds here. The list has
+        // stretches that belong to no set, by where they start and how long they are: what a removed
+        // set leaves behind, for the next set that fits.
         std::vector<ScatterKind> m_ScatterKinds;
         std::vector<ScatterBatch> m_ScatterBatches;
         std::vector<ScatterInstance> m_ScatterInstances;
-        std::vector<ScatterCell> m_ScatterCells;
+        std::map<uint32_t, uint32_t> m_FreeScatterStretches;
+        uint32_t m_ScatterInstanceCount = 0;
         GpuBuffer m_ScatterInstanceBuffer;
 
         // Per scattered instance, one bit per submesh: whether the camera saw it in the last frame.

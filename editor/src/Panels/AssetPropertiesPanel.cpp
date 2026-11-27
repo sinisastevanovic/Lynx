@@ -57,7 +57,8 @@ namespace Lynx
                 bool changed = false;
                 LXUI::BeginPropertyGrid();
                 changed |= LXUI::DrawAssetReference("Mesh", edited.Mesh, { AssetType::StaticMesh });
-                changed |= LXUI::DrawDragFloat("Spacing (units)", rule.Spacing, 0.1f, 0.25f, 1000.0f, 6.0f);
+                changed |= LXUI::DrawDragFloat("Spacing (units)", rule.Spacing, 0.05f, 0.05f, 1000.0f, 6.0f);
+                changed |= LXUI::DrawDragFloat("Farthest Distance (0: any)", rule.FarthestDistance, 1.0f, 0.0f, 1000.0f, 0.0f);
                 changed |= LXUI::DrawDragFloat("Density", rule.Density, 0.01f, 0.0f, 1.0f, 1.0f);
                 changed |= LXUI::DrawDragFloat("Smallest Size", rule.SmallestSize, 0.01f, 0.25f, 4.0f, 0.85f);
                 changed |= LXUI::DrawDragFloat("Largest Size", rule.LargestSize, 0.01f, 0.25f, 4.0f, 1.15f);

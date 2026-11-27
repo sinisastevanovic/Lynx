@@ -273,7 +273,14 @@ build\bin\Debug\LynxSandboxGame.exe
   the vertex shaders the instance and its matrix either way (`drawnEntry`, `meshInstance`, `meshModel`,
   `previousMeshModel`). So no pass and no draw call knows the difference. A new shader that draws meshes
   goes through those functions. `scene.scatterInstances` is their address. See-through submeshes are not
-  drawn, and a scattered instance cannot be picked. Every change lays all of them out anew.
+  drawn, and a scattered instance cannot be picked.
+  A `ScatterComponent` holds its instances in patches, each under a number (`Patches`): a patch is never
+  changed, only put in, taken out or replaced, and the registry is told (`registry.patch`). `SceneRenderer`
+  hands every new patch to `GpuScene::AddScatter` as a set of its own and takes back those that went. A
+  set gets a stretch of the instance buffer to itself, so one that comes or goes leaves the others where
+  they are, with what the GPU knows about them. A kind is a mesh and how far it is drawn
+  (`ScatteredKind::FarthestDistance`, zero for however far): culling leaves out what is farther, from
+  every view.
   They are sorted into square cells of ground, 64 units a side (`ScatterCellSize`). Every frame the CPU
   leaves out the cells that neither the camera nor a cascade can see, and hands culling the rest in
   pieces of 64 instances, each with the views that see its cell (`ScatterChunk`): culling tests those
@@ -298,6 +305,19 @@ build\bin\Debug\LynxSandboxGame.exe
   `Scene::IsScattering` says that it is not, and a benchmark waits for it. The terrain's panel in the
   editor has the list of rules. A benchmark with `TerrainScatter=1` scatters trees over its terrain:
   61,000 over 4 km² in 43 ms.
+- **Grass.** Step 3.14 of Renderer V2, in work. Grass is scattered like trees, but there would be a hundred
+  million clumps on a terrain, so a rule with a distance (`ScatterRule::FarthestDistance`, "Farthest
+  Distance" in the terrain's panel) stands only on the ground around the viewer: `TerrainScatterer` cuts
+  the terrain into squares of about 32 units, makes those within the distance plus one square
+  (`ScatterOverArea`, on its thread), each a patch of the component, and drops those more than two
+  squares beyond. So a square is there before it is seen. The viewer is the editor's camera, or the
+  game's main one. Rules with and without a distance do not share their places with each other.
+  The Meadow benchmark walks through the forest at eye height (`CameraAboveGround=<units>` keeps a
+  benchmark's camera that high over the terrain) with grass from `grass_medium_01`: `Grass=<units
+  between two clumps>`, `GrassDistance=<units>`. Measured there, drawn to 60 units: 16 places a m² cost
+  1.8 ms, 44 cost 4.9 ms, 100 cost 9.6 ms, of which shadows are a third. 3.4 million clumps are
+  scattered in under half a second. Still missing: shading of its own, thinning and shrinking towards
+  the distance, shadows in the nearest cascade only, and wind.
 - **View modes.** A view of a scene can show one thing about the picture instead of the picture (`ViewMode` in
   `Renderer/ViewMode.h`: wireframe, unlit, lighting only, normals, level of detail, shadow cascades, motion, three of the TAA, ambient occlusion) and draw cut-outs whole
   (`ViewSettings::ShowCutOuts`). The settings belong to the view and travel with it (`ExtractedScene::Viewing`),
@@ -567,6 +587,7 @@ build\bin\Debug\LynxSandboxGame.exe
   `Scenes/ForestAsset.lxscene` is the forest without the module: its terrain is an asset file with layers
   and scatter rules, to be seen and changed in the editor without Play. The file is not in the repository,
   13 MB: `tools/bench.ps1 -Bench forest -Runs 1 -Set TerrainSaveAsset=1` writes it into `assets/Terrains`.
+  `open-renderbench.bat` in the repository's root opens the project in the editor.
 - The editor window: `tools/capture-window.ps1` saves a picture of it. Compare one from before with one from after.
 - F3, or `--profiler` on the command line, shows frame, CPU and GPU times on screen in the editor and in a game.
 - Serialization: re-save every scene and prefab with the old and the new code and compare the JSON.

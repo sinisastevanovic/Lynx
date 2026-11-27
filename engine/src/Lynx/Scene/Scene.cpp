@@ -516,8 +516,19 @@ namespace Lynx
         ProcessDestroyQueue();
         DispatchEvents();
 
-        // After the transforms: a terrain is scattered where its entity stands.
-        m_TerrainScatterer.Update(*this);
+        // After the transforms: a terrain is scattered where its entity stands, and its grass
+        // around the game's camera.
+        glm::vec3 viewer(0.0f);
+        const auto cameras = m_Registry.view<TransformComponent, CameraComponent>();
+        for (const entt::entity entity : cameras)
+        {
+            if (cameras.get<CameraComponent>(entity).Primary)
+            {
+                viewer = glm::vec3(cameras.get<TransformComponent>(entity).GetWorldMatrix()[3]);
+                break;
+            }
+        }
+        m_TerrainScatterer.Update(*this, viewer);
 
         // After the transforms, so particles are emitted where their emitter is in this frame.
         m_ParticleSystem.Simulate(deltaTime, *this);
@@ -549,7 +560,7 @@ namespace Lynx
         }
 
         UpdateGlobalTransforms();
-        m_TerrainScatterer.Update(*this);
+        m_TerrainScatterer.Update(*this, cameraPos);
         m_ParticleSystem.Simulate(deltaTime, *this);
     }
 

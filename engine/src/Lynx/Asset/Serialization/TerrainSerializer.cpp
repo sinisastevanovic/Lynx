@@ -175,6 +175,7 @@ namespace Lynx
                     { "LowestHeight", rule.LowestHeight },
                     { "HighestHeight", rule.HighestHeight },
                     { "LayerShares", rule.LayerShares },
+                    { "FarthestDistance", rule.FarthestDistance },
                 });
             }
         }
@@ -250,6 +251,7 @@ namespace Lynx
                 rule.SteepestSlope = saved.value("SteepestSlope", rule.SteepestSlope);
                 rule.LowestHeight = saved.value("LowestHeight", rule.LowestHeight);
                 rule.HighestHeight = saved.value("HighestHeight", rule.HighestHeight);
+                rule.FarthestDistance = saved.value("FarthestDistance", rule.FarthestDistance);
                 if (saved.contains("LayerShares") && saved["LayerShares"].is_array() && saved["LayerShares"].size() == rule.LayerShares.size())
                     rule.LayerShares = saved["LayerShares"].get<std::array<float, 4>>();
             }

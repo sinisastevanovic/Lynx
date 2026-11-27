@@ -36,10 +36,17 @@ namespace Lynx
         // scene's registry like MeshInstances and as little a registered component.
         struct DrawnScatter
         {
-            // What GpuScene::AddScatter returned.
-            uint32_t Scatter = 0;
+            // A patch as it was handed over, and what GpuScene::AddScatter returned for it.
+            struct Patch
+            {
+                ScatterComponent::Patch Instances;
+                uint32_t Scatter = 0;
+            };
+            std::map<uint64_t, Patch> Patches;
 
-            // The state of every kind's mesh when the instances were handed over, see StateOf.
+            // The kinds the patches were handed over with, without the meshes that were not loaded
+            // yet, and the state of every kind's mesh then, see StateOf.
+            std::vector<ScatteredKind> Kinds;
             std::vector<uint64_t> KindStates;
         };
 
@@ -156,7 +163,8 @@ namespace Lynx
 
     void SceneRenderer::OnDrawnScatterRemoved(entt::registry& registry, entt::entity entity)
     {
-        m_Renderer.GetGpuScene().RemoveScatter(registry.get<DrawnScatter>(entity).Scatter);
+        for (const auto& [number, patch] : registry.get<DrawnScatter>(entity).Patches)
+            m_Renderer.GetGpuScene().RemoveScatter(patch.Scatter);
     }
 
     void SceneRenderer::OnEntityEnabled(entt::registry&, entt::entity entity)
@@ -291,7 +299,7 @@ namespace Lynx
             const DrawnScatter& state = drawn.get<DrawnScatter>(entity);
             for (size_t kind = 0; kind < scatter.Kinds.size() && kind < state.KindStates.size(); ++kind)
             {
-                if (StateOf(scatter.Kinds[kind]) != state.KindStates[kind])
+                if (StateOf(scatter.Kinds[kind].Mesh) != state.KindStates[kind])
                 {
                     m_PendingScatter.push_back(entity);
                     break;
@@ -301,27 +309,57 @@ namespace Lynx
 
         std::vector<entt::entity> pending = std::move(m_PendingScatter);
         m_PendingScatter.clear();
+        GpuScene& gpuScene = m_Renderer.GetGpuScene();
         for (const entt::entity entity : pending)
         {
             if (!registry.valid(entity))
                 continue;
 
-            registry.remove<DrawnScatter>(entity);
             const ScatterComponent* scatter = registry.try_get<ScatterComponent>(entity);
             if (!scatter)
-                continue;
-
-            // A kind whose mesh is still being loaded is left out until it is there.
-            DrawnScatter state;
-            std::vector<std::shared_ptr<StaticMesh>> kinds;
-            for (const std::shared_ptr<StaticMesh>& mesh : scatter->Kinds)
             {
-                kinds.push_back(mesh && mesh->IsLoaded() ? mesh : nullptr);
-                state.KindStates.push_back(StateOf(mesh));
+                registry.remove<DrawnScatter>(entity);
+                continue;
             }
 
-            state.Scatter = m_Renderer.GetGpuScene().AddScatter(kinds, scatter->Instances);
-            registry.emplace<DrawnScatter>(entity, std::move(state));
+            // A kind whose mesh is still being loaded is left out until it is there.
+            std::vector<ScatteredKind> kinds;
+            std::vector<uint64_t> kindStates;
+            for (const ScatteredKind& kind : scatter->Kinds)
+            {
+                const bool isLoaded = kind.Mesh && kind.Mesh->IsLoaded();
+                kinds.push_back({ isLoaded ? kind.Mesh : nullptr, kind.FarthestDistance });
+                kindStates.push_back(StateOf(kind.Mesh));
+            }
+
+            // With other kinds, no patch that is drawn is still right. Otherwise only the patches
+            // that came, went or were replaced are touched.
+            DrawnScatter& drawn = registry.get_or_emplace<DrawnScatter>(entity);
+            const bool hasSameKinds = drawn.Kinds == kinds && drawn.KindStates == kindStates;
+            std::vector<uint32_t> gone;
+            for (auto patch = drawn.Patches.begin(); patch != drawn.Patches.end();)
+            {
+                const auto wanted = scatter->Patches.find(patch->first);
+                if (hasSameKinds && wanted != scatter->Patches.end() && wanted->second == patch->second.Instances)
+                {
+                    ++patch;
+                    continue;
+                }
+                gone.push_back(patch->second.Scatter);
+                patch = drawn.Patches.erase(patch);
+            }
+
+            // The new ones first: a kind that old and new share then keeps what it holds on the GPU.
+            for (const auto& [number, instances] : scatter->Patches)
+            {
+                if (instances && !drawn.Patches.contains(number))
+                    drawn.Patches[number] = { instances, gpuScene.AddScatter(kinds, *instances) };
+            }
+            for (const uint32_t scatterSet : gone)
+                gpuScene.RemoveScatter(scatterSet);
+
+            drawn.Kinds = std::move(kinds);
+            drawn.KindStates = std::move(kindStates);
         }
     }
 

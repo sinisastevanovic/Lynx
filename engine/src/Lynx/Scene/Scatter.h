@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -64,16 +65,33 @@ namespace Lynx
     };
     static_assert(sizeof(ScatterInstance) == 16);
 
+    // A kind of scattered thing: a mesh, drawn with the mesh's own materials.
+    struct ScatteredKind
+    {
+        std::shared_ptr<StaticMesh> Mesh;
+
+        // The farthest from the camera it is drawn, in units. Zero for however far away.
+        float FarthestDistance = 0.0f;
+
+        bool operator==(const ScatteredKind&) const = default;
+    };
+
     // Things scattered over a scene, which the renderer draws. An instance names its kind by its number
-    // in the list of kinds, and a kind is a mesh, drawn with the mesh's own materials. Surfaces that
-    // are see-through are not drawn.
+    // in the list of kinds. Surfaces that are see-through are not drawn.
+    //
+    // The instances come in patches, each under a number of its owner's choosing: a tile of a terrain,
+    // a square of ground around the camera. A patch is never changed once it is here, only put in,
+    // taken out or replaced by another, so the renderer tells by the patch itself what is new, and a
+    // patch that comes or goes costs nothing for those that stay.
     //
     // It lives in a scene's registry like a component, but is not one that is saved, shown or copied
-    // into a played scene: whoever scatters makes it anew from its rules. Replace it as a whole
-    // (registry.emplace_or_replace), which is how the renderer learns that it changed.
+    // into a played scene: whoever scatters makes it anew from its rules. After a change to it, tell
+    // the registry (registry.patch, or emplace_or_replace), which is how the renderer learns of it.
     struct ScatterComponent
     {
-        std::vector<std::shared_ptr<StaticMesh>> Kinds;
-        std::vector<ScatterInstance> Instances;
+        using Patch = std::shared_ptr<const std::vector<ScatterInstance>>;
+
+        std::vector<ScatteredKind> Kinds;
+        std::map<uint64_t, Patch> Patches;
     };
 }

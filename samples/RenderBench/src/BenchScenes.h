@@ -119,7 +119,14 @@ void CreateTrees(Scene& scene, AssetManager& assetManager, uint32_t count, Trees
 // With savesAsAsset the terrain and its layers' materials are also written into the project, as
 // assets/Terrains/Forest.lxterrain and three .lxmat files, for a scene to use without this code and
 // for the editor's panels to change. Their handles start at 7700000000000000001.
-void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution, bool throughFile, bool isScattered, bool savesAsAsset);
+// With a grassSpacing above zero, grass grows on the forest floor that far apart, drawn up to grassDistance.
+void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution, bool throughFile, bool isScattered, bool savesAsAsset,
+    float grassSpacing, float grassDistance);
+
+// Lifts or lowers the scene's main camera to the given height above the terrain, wherever it is over
+// it. A benchmark's camera path can then walk over ground whose heights it does not know: the path
+// says where and in which direction, and its own heights only how steeply the camera looks up or down.
+void KeepCameraAboveGround(Scene& scene, float height);
 
 // A camera to look around with while a scene is played by hand: W, A, S and D move, E and Q go up and
 // down, the mouse turns, and holding the left shift key makes it fast.

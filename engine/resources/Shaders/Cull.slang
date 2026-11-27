@@ -32,6 +32,10 @@ struct ScatterKind
 {
     uint firstBatch;
     uint batchCount;
+
+    // The farthest from the camera an instance of the kind is drawn. Zero for however far.
+    float farthestDistance;
+    uint padding;
 };
 
 // One submesh of a kind of scattered instance: the batch its instances are drawn with, and the place
@@ -448,7 +452,12 @@ void cullScattered(uint index, uint views)
     if (kindIndex == noScatterKind)
         return;
 
+    // Past its distance a kind is in no view, the sun's included: what is not seen casts no shadow
+    // that anyone would miss out there.
     ScatterKind kind = constants.frame.scatterKinds[kindIndex];
+    if (kind.farthestDistance > 0.0 && distance(instance.position, scene.cameraPosition.xyz) > kind.farthestDistance)
+        return;
+
     float4x4 model = scatterModel(instance);
     float scale = scatterSize(instance);
 

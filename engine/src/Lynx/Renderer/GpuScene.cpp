@@ -90,6 +90,10 @@ namespace Lynx
         {
             uint32_t FirstBatch = 0;
             uint32_t BatchCount = 0;
+
+            // The farthest from the camera an instance of the kind is drawn. Zero for however far.
+            float FarthestDistance = 0.0f;
+            uint32_t Padding = 0;
         };
 
         // How much of the list of drawn instances is given out to draw commands, and how long the list
@@ -267,8 +271,8 @@ namespace Lynx
         m_ScatterKinds.clear();
         m_ScatterBatches.clear();
         m_ScatterInstances.clear();
-        m_ScatterCells.clear();
-        m_ScatterIsStale = false;
+        m_FreeScatterStretches.clear();
+        m_ScatterInstanceCount = 0;
     }
 
     GpuScene::Range GpuScene::Add(const std::shared_ptr<StaticMesh>& mesh, std::span<const std::shared_ptr<Material>> materials, const glm::mat4& transform, int entityId)
@@ -353,7 +357,7 @@ namespace Lynx
     void GpuScene::ReleaseBatchIfUnused(uint32_t batchIndex)
     {
         Batch& batch = m_Batches[batchIndex];
-        if (!batch.Mesh || !batch.Places.empty() || batch.IsScattered)
+        if (!batch.Mesh || !batch.Places.empty() || batch.ScatterKinds > 0)
             return;
 
         // Lets go of the mesh and the material. The batch's place in the list is used again by the next new batch.
@@ -363,41 +367,218 @@ namespace Lynx
         m_DrawOrderIsStale = true;
     }
 
-    uint32_t GpuScene::AddScatter(std::span<const std::shared_ptr<StaticMesh>> kinds, std::span<const ScatterInstance> instances)
+    uint32_t GpuScene::AddScatter(std::span<const ScatteredKind> kinds, std::span<const ScatterInstance> instances)
     {
         const uint32_t scatter = m_NextScatter++;
         ScatterSet& set = m_ScatterSets[scatter];
-        set.Kinds.assign(kinds.begin(), kinds.end());
-        set.Instances.assign(instances.begin(), instances.end());
-        m_ScatterIsStale = true;
+
+        // The kinds as they are numbered here. The set holds on to each of them, used or not.
+        std::vector<uint32_t> kindOf(kinds.size(), ScatterInstance::NoKind);
+        for (size_t index = 0; index < kinds.size(); ++index)
+        {
+            if (!kinds[index].Mesh)
+                continue;
+
+            const uint32_t kind = ScatterKindFor(kinds[index]);
+            kindOf[index] = kind;
+            const bool isHeld = std::ranges::any_of(set.Kinds, [kind](const auto& held) { return held.first == kind; });
+            if (kind != ScatterInstance::NoKind && !isHeld)
+            {
+                set.Kinds.emplace_back(kind, 0u);
+                ++m_ScatterKinds[kind].Sets;
+            }
+        }
+
+        std::vector<ScatterInstance> placed;
+        placed.reserve(instances.size());
+        for (const ScatterInstance& instance : instances)
+        {
+            const uint32_t kind = instance.Kind() < kindOf.size() ? kindOf[instance.Kind()] : ScatterInstance::NoKind;
+            if (kind == ScatterInstance::NoKind)
+                continue;
+
+            placed.push_back(instance.WithKind(kind));
+            ++std::ranges::find_if(set.Kinds, [kind](const auto& held) { return held.first == kind; })->second;
+        }
+
+        for (const auto& [kindIndex, count] : set.Kinds)
+        {
+            ScatterKind& kind = m_ScatterKinds[kindIndex];
+            kind.InstanceCount += count;
+            for (uint32_t index = 0; index < kind.BatchCount; ++index)
+                m_Batches[m_ScatterBatches[kind.FirstBatch + index].Batch].ScatterInstances += count;
+        }
+
+        if (placed.empty())
+            return scatter;
+
+        // Sorted into cells, square by square. Within a cell they keep the order they came in, so
+        // that the list is the same every time.
+        const auto cellOf = [](const ScatterInstance& instance)
+        {
+            const int64_t cellX = static_cast<int64_t>(std::floor(instance.Position.x / ScatterCellSize));
+            const int64_t cellZ = static_cast<int64_t>(std::floor(instance.Position.z / ScatterCellSize));
+            return (cellZ << 32) ^ (cellX & 0xFFFFFFFFll);
+        };
+        std::ranges::stable_sort(placed, [&cellOf](const ScatterInstance& a, const ScatterInstance& b) { return cellOf(a) < cellOf(b); });
+
+        set.Count = static_cast<uint32_t>(placed.size());
+        set.First = TakeScatterStretch(set.Count);
+        std::ranges::copy(placed, m_ScatterInstances.begin() + set.First);
+        m_ScatterInstanceCount += set.Count;
+
+        for (uint32_t first = 0; first < set.Count;)
+        {
+            ScatterCell& cell = set.Cells.emplace_back();
+            cell.First = set.First + first;
+
+            // The box around where its instances stand, grown by how far the largest of them reaches.
+            // The cell is drawn as far as the kind of it that is drawn farthest.
+            glm::vec3 lowest(std::numeric_limits<float>::max());
+            glm::vec3 highest(std::numeric_limits<float>::lowest());
+            float reach = 0.0f;
+            bool isDrawnHoweverFar = false;
+            const int64_t key = cellOf(placed[first]);
+            for (; first < set.Count && cellOf(placed[first]) == key; ++first)
+            {
+                const ScatterInstance& instance = placed[first];
+                const ScatterKind& kind = m_ScatterKinds[instance.Kind()];
+                lowest = glm::min(lowest, instance.Position);
+                highest = glm::max(highest, instance.Position);
+                reach = std::max(reach, kind.Reach * instance.Size());
+                cell.SubmeshCount += kind.BatchCount;
+                cell.FarthestDistance = std::max(cell.FarthestDistance, kind.FarthestDistance);
+                isDrawnHoweverFar |= kind.FarthestDistance <= 0.0f;
+            }
+            cell.Count = set.First + first - cell.First;
+            cell.Centre = 0.5f * (lowest + highest);
+            cell.Radius = 0.5f * glm::distance(lowest, highest) + reach;
+            if (isDrawnHoweverFar)
+                cell.FarthestDistance = 0.0f;
+        }
+
+        // The buffers hold the whole list. When they have to grow, everything is written again, and
+        // what the GPU knew of the last frame is gone: the next one draws everything in the late phase.
+        const vk::BufferUsageFlags usage = vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst;
+        const std::span<const ScatterInstance> all(m_ScatterInstances);
+        const bool grows = m_ScatterInstanceBuffer.Size() < all.size_bytes();
+        EnsureSize(m_Context, m_ScatterInstanceBuffer, all.size_bytes(), usage, "ScatterInstances");
+        EnsureSize(m_Context, m_ScatterVisibilityBuffer, all.size() * sizeof(uint32_t), usage, "ScatterVisibility");
+
+        // Nothing of what is new counts as seen in the last frame.
+        const uint32_t first = grows ? 0u : set.First;
+        const uint32_t count = grows ? static_cast<uint32_t>(all.size()) : set.Count;
+        const std::vector<uint32_t> nothingSeen(count, 0u);
+        m_Uploads.Upload(m_ScatterInstanceBuffer.Handle(), first * sizeof(ScatterInstance), std::as_bytes(all.subspan(first, count)));
+        m_Uploads.Upload(m_ScatterVisibilityBuffer.Handle(), first * sizeof(uint32_t), std::as_bytes(std::span<const uint32_t>(nothingSeen)));
         return scatter;
     }
 
     void GpuScene::RemoveScatter(uint32_t scatter)
     {
-        if (m_ScatterSets.erase(scatter) > 0)
-            m_ScatterIsStale = true;
+        const auto found = m_ScatterSets.find(scatter);
+        if (found == m_ScatterSets.end())
+            return;
+
+        const ScatterSet& set = found->second;
+        for (const auto& [kindIndex, count] : set.Kinds)
+        {
+            ScatterKind& kind = m_ScatterKinds[kindIndex];
+            kind.InstanceCount -= count;
+            for (uint32_t index = 0; index < kind.BatchCount; ++index)
+                m_Batches[m_ScatterBatches[kind.FirstBatch + index].Batch].ScatterInstances -= count;
+            if (--kind.Sets == 0)
+                ReleaseScatterKind(kindIndex);
+        }
+
+        if (set.Count > 0)
+        {
+            GiveBackScatterStretch(set.First, set.Count);
+            m_ScatterInstanceCount -= set.Count;
+        }
+        m_ScatterSets.erase(found);
     }
 
-    uint64_t GpuScene::ScatterInstanceAddress()
+    uint64_t GpuScene::ScatterInstanceAddress() const
     {
-        if (m_ScatterIsStale)
-            LayOutScatter();
-        return m_ScatterInstances.empty() ? 0 : m_ScatterInstanceBuffer.Address();
+        return m_ScatterInstanceCount == 0 ? 0 : m_ScatterInstanceBuffer.Address();
     }
 
-    uint32_t GpuScene::ScatterKindFor(const std::shared_ptr<StaticMesh>& mesh)
+    uint32_t GpuScene::TakeScatterStretch(uint32_t count)
     {
+        // The first stretch that is long enough, and what is left of it stays free.
+        for (auto stretch = m_FreeScatterStretches.begin(); stretch != m_FreeScatterStretches.end(); ++stretch)
+        {
+            if (stretch->second < count)
+                continue;
+
+            const uint32_t first = stretch->first;
+            const uint32_t left = stretch->second - count;
+            m_FreeScatterStretches.erase(stretch);
+            if (left > 0)
+                m_FreeScatterStretches.emplace(first + count, left);
+            return first;
+        }
+
+        const uint32_t first = static_cast<uint32_t>(m_ScatterInstances.size());
+        m_ScatterInstances.resize(m_ScatterInstances.size() + count);
+        return first;
+    }
+
+    void GpuScene::GiveBackScatterStretch(uint32_t first, uint32_t count)
+    {
+        // Joined with the free stretches on either side, so that the list does not fall into pieces
+        // too short for anything.
+        auto after = m_FreeScatterStretches.lower_bound(first);
+        if (after != m_FreeScatterStretches.begin())
+        {
+            const auto before = std::prev(after);
+            if (before->first + before->second == first)
+            {
+                first = before->first;
+                count += before->second;
+                m_FreeScatterStretches.erase(before);
+            }
+        }
+        if (after != m_FreeScatterStretches.end() && first + count == after->first)
+        {
+            count += after->second;
+            m_FreeScatterStretches.erase(after);
+        }
+
+        // A free stretch at the end makes the list shorter instead.
+        if (first + count == m_ScatterInstances.size())
+            m_ScatterInstances.resize(first);
+        else
+            m_FreeScatterStretches.emplace(first, count);
+    }
+
+    uint32_t GpuScene::ScatterKindFor(const ScatteredKind& wanted)
+    {
+        const float farthestDistance = std::max(wanted.FarthestDistance, 0.0f);
+        uint32_t kindIndex = ScatterInstance::NoKind;
         for (uint32_t index = 0; index < m_ScatterKinds.size(); ++index)
         {
-            if (m_ScatterKinds[index].Mesh == mesh)
+            const ScatterKind& kind = m_ScatterKinds[index];
+            if (kind.Mesh == wanted.Mesh && kind.FarthestDistance == farthestDistance)
                 return index;
+            if (!kind.Mesh && kindIndex == ScatterInstance::NoKind)
+                kindIndex = index;
         }
-        if (m_ScatterKinds.size() >= ScatterInstance::KindCount)
-            return ScatterInstance::NoKind;
 
+        // The number of a kind that is gone, or a new one.
+        if (kindIndex == ScatterInstance::NoKind)
+        {
+            if (m_ScatterKinds.size() >= ScatterInstance::KindCount)
+                return ScatterInstance::NoKind;
+            kindIndex = static_cast<uint32_t>(m_ScatterKinds.size());
+            m_ScatterKinds.emplace_back();
+        }
+
+        const std::shared_ptr<StaticMesh>& mesh = wanted.Mesh;
         ScatterKind kind;
         kind.Mesh = mesh;
+        kind.FarthestDistance = farthestDistance;
         kind.FirstBatch = static_cast<uint32_t>(m_ScatterBatches.size());
 
         const Sway sway = SwayOf(*mesh);
@@ -410,7 +591,7 @@ namespace Lynx
                 continue;
 
             const uint32_t batchIndex = BatchFor(mesh, submeshIndex, submesh.Material);
-            m_Batches[batchIndex].IsScattered = true;
+            ++m_Batches[batchIndex].ScatterKinds;
 
             // What every scattered instance of the submesh shares, in a place of its own. It names no
             // batch, so culling does not take the place for an instance that stands somewhere.
@@ -439,104 +620,30 @@ namespace Lynx
             ++kind.BatchCount;
         }
 
-        m_ScatterKinds.push_back(std::move(kind));
-        return static_cast<uint32_t>(m_ScatterKinds.size() - 1);
+        m_ScatterKinds[kindIndex] = std::move(kind);
+        return kindIndex;
     }
 
-    void GpuScene::LayOutScatter()
+    void GpuScene::ReleaseScatterKind(uint32_t kindIndex)
     {
-        m_ScatterIsStale = false;
-
-        // The kinds there were let go of what they held. Kinds that are still used take it again below.
-        const std::vector<ScatterBatch> oldBatches = std::move(m_ScatterBatches);
-        const std::vector<ScatterKind> oldKinds = std::move(m_ScatterKinds);
-        m_ScatterBatches.clear();
-        m_ScatterKinds.clear();
-        m_ScatterInstances.clear();
-        m_ScatterCells.clear();
-        for (const ScatterBatch& old : oldBatches)
+        ScatterKind& kind = m_ScatterKinds[kindIndex];
+        for (uint32_t index = 0; index < kind.BatchCount; ++index)
         {
-            m_Batches[old.Batch].IsScattered = false;
-            m_Batches[old.Batch].ScatterInstances = 0;
-            m_FreeRuns[1].push_back(old.SharedPlace);
+            const ScatterBatch& scatterBatch = m_ScatterBatches[kind.FirstBatch + index];
+            --m_Batches[scatterBatch.Batch].ScatterKinds;
+            m_FreeRuns[1].push_back(scatterBatch.SharedPlace);
+            ReleaseBatchIfUnused(scatterBatch.Batch);
         }
+        kind = ScatterKind();
 
-        for (const auto& [scatter, set] : m_ScatterSets)
+        // Its submeshes stay in their list, named by nothing, until no kind is left: the list is a
+        // few numbers per kind there ever was, and kinds change when someone edits rules.
+        const bool isAnyLeft = std::ranges::any_of(m_ScatterKinds, [](const ScatterKind& other) { return other.Mesh != nullptr; });
+        if (!isAnyLeft)
         {
-            std::vector<uint32_t> kindOf(set.Kinds.size(), ScatterInstance::NoKind);
-            for (size_t index = 0; index < set.Kinds.size(); ++index)
-            {
-                if (set.Kinds[index])
-                    kindOf[index] = ScatterKindFor(set.Kinds[index]);
-            }
-
-            for (const ScatterInstance& instance : set.Instances)
-            {
-                const uint32_t kind = instance.Kind() < kindOf.size() ? kindOf[instance.Kind()] : ScatterInstance::NoKind;
-                if (kind == ScatterInstance::NoKind)
-                    continue;
-
-                m_ScatterInstances.push_back(instance.WithKind(kind));
-                ++m_ScatterKinds[kind].InstanceCount;
-            }
+            m_ScatterKinds.clear();
+            m_ScatterBatches.clear();
         }
-
-        for (const ScatterKind& kind : m_ScatterKinds)
-        {
-            for (uint32_t index = 0; index < kind.BatchCount; ++index)
-                m_Batches[m_ScatterBatches[kind.FirstBatch + index].Batch].ScatterInstances = kind.InstanceCount;
-        }
-
-        // Only now: a batch that the kinds of before and those of now both use was never without a user.
-        for (const ScatterBatch& old : oldBatches)
-            ReleaseBatchIfUnused(old.Batch);
-
-        if (m_ScatterInstances.empty())
-            return;
-
-        // Sorted into cells, square by square. Within a cell they keep the order they came in, so
-        // that the list is the same every time.
-        const auto cellOf = [](const ScatterInstance& instance)
-        {
-            const int64_t cellX = static_cast<int64_t>(std::floor(instance.Position.x / ScatterCellSize));
-            const int64_t cellZ = static_cast<int64_t>(std::floor(instance.Position.z / ScatterCellSize));
-            return (cellZ << 32) ^ (cellX & 0xFFFFFFFFll);
-        };
-        std::ranges::stable_sort(m_ScatterInstances, [&cellOf](const ScatterInstance& a, const ScatterInstance& b) { return cellOf(a) < cellOf(b); });
-
-        for (uint32_t first = 0; first < m_ScatterInstances.size();)
-        {
-            ScatterCell& cell = m_ScatterCells.emplace_back();
-            cell.First = first;
-
-            // The box around where its instances stand, grown by how far the largest of them reaches.
-            glm::vec3 lowest(std::numeric_limits<float>::max());
-            glm::vec3 highest(std::numeric_limits<float>::lowest());
-            float reach = 0.0f;
-            const int64_t key = cellOf(m_ScatterInstances[first]);
-            for (; first < m_ScatterInstances.size() && cellOf(m_ScatterInstances[first]) == key; ++first)
-            {
-                const ScatterInstance& instance = m_ScatterInstances[first];
-                const ScatterKind& kind = m_ScatterKinds[instance.Kind()];
-                lowest = glm::min(lowest, instance.Position);
-                highest = glm::max(highest, instance.Position);
-                reach = std::max(reach, kind.Reach * instance.Size());
-                cell.SubmeshCount += kind.BatchCount;
-            }
-            cell.Count = first - cell.First;
-            cell.Centre = 0.5f * (lowest + highest);
-            cell.Radius = 0.5f * glm::distance(lowest, highest) + reach;
-        }
-
-        const vk::BufferUsageFlags usage = vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst;
-        const std::span<const ScatterInstance> instances(m_ScatterInstances);
-        EnsureSize(m_Context, m_ScatterInstanceBuffer, instances.size_bytes(), usage, "ScatterInstances");
-        m_Uploads.Upload(m_ScatterInstanceBuffer.Handle(), 0, std::as_bytes(instances));
-
-        // Nothing counts as seen in the last frame, so the first frame draws everything in the late phase.
-        const std::vector<uint32_t> nothingSeen(m_ScatterInstances.size(), 0u);
-        EnsureSize(m_Context, m_ScatterVisibilityBuffer, nothingSeen.size() * sizeof(uint32_t), usage, "ScatterVisibility");
-        m_Uploads.Upload(m_ScatterVisibilityBuffer.Handle(), 0, std::as_bytes(std::span<const uint32_t>(nothingSeen)));
     }
 
     void GpuScene::SetTransform(Range range, const glm::mat4& transform)
@@ -672,9 +779,6 @@ namespace Lynx
         // The oldest copy is read before this frame takes its place.
         CommandCopy& copy = m_CommandCopies[m_Frame % CommandCopyCount];
 
-        if (m_ScatterIsStale)
-            LayOutScatter();
-
         std::array<Frustum, ShadowCascadeCount> seenBySun;
         for (uint32_t cascade = 0; cascade < ShadowCascadeCount; ++cascade)
             seenBySun[cascade].FromViewProjection(sun[cascade].ViewProjection);
@@ -684,23 +788,30 @@ namespace Lynx
         std::vector<ScatterChunk> scatterChunks;
         uint64_t scatterTested = 0;
         uint64_t scatterDrawnAtMost = 0;
-        for (const ScatterCell& cell : m_ScatterCells)
+        for (const auto& [scatter, set] : m_ScatterSets)
         {
-            uint32_t views = camera.Planes.IsOnFrustum(cell.Centre, cell.Radius) ? 1u : 0u;
-            for (uint32_t cascade = 0; cascade < ShadowCascadeCount; ++cascade)
-                views |= seenBySun[cascade].IsOnFrustum(cell.Centre, cell.Radius) ? (2u << cascade) : 0u;
-            if (views == 0)
-                continue;
+            for (const ScatterCell& cell : set.Cells)
+            {
+                // Too far away for anything in it to be drawn, shadows included.
+                if (cell.FarthestDistance > 0.0f && glm::distance(cameraPosition, cell.Centre) - cell.Radius > cell.FarthestDistance)
+                    continue;
 
-            scatterTested += cell.Count;
-            scatterDrawnAtMost += static_cast<uint64_t>(cell.SubmeshCount) * static_cast<uint64_t>(std::popcount(views));
-            for (uint32_t offset = 0; offset < cell.Count; offset += ScatterChunkSize)
-                scatterChunks.push_back({ cell.First + offset, std::min(ScatterChunkSize, cell.Count - offset), views, 0u });
+                uint32_t views = camera.Planes.IsOnFrustum(cell.Centre, cell.Radius) ? 1u : 0u;
+                for (uint32_t cascade = 0; cascade < ShadowCascadeCount; ++cascade)
+                    views |= seenBySun[cascade].IsOnFrustum(cell.Centre, cell.Radius) ? (2u << cascade) : 0u;
+                if (views == 0)
+                    continue;
+
+                scatterTested += cell.Count;
+                scatterDrawnAtMost += static_cast<uint64_t>(cell.SubmeshCount) * static_cast<uint64_t>(std::popcount(views));
+                for (uint32_t offset = 0; offset < cell.Count; offset += ScatterChunkSize)
+                    scatterChunks.push_back({ cell.First + offset, std::min(ScatterChunkSize, cell.Count - offset), views, 0u });
+            }
         }
 
         Frame frame;
         frame.InstancesTested = m_InstanceCount + scatterTested;
-        frame.ScatterInstances = m_ScatterInstances.size();
+        frame.ScatterInstances = m_ScatterInstanceCount;
         ReadCounters(copy, frame);
 
         // A material is looked at once per frame: this is where a change to it is noticed and written to its table.
@@ -891,7 +1002,7 @@ namespace Lynx
             std::vector<GpuScatterKind> scatterKinds;
             scatterKinds.reserve(m_ScatterKinds.size());
             for (const ScatterKind& kind : m_ScatterKinds)
-                scatterKinds.push_back({ kind.FirstBatch, kind.BatchCount });
+                scatterKinds.push_back({ kind.FirstBatch, kind.BatchCount, kind.FarthestDistance, 0u });
 
             // One after the other in one buffer: the frame, the batches, the levels, and for scattered
             // instances their kinds and the submeshes of the kinds.
@@ -916,8 +1027,8 @@ namespace Lynx
 
             cullFrame.ScatterChunkCount = static_cast<uint32_t>(scatterChunks.size());
             cullFrame.ScatterChunks = m_CullInputBuffer.Address() + scatterChunkOffset;
-            cullFrame.ScatterInstances = m_ScatterInstances.empty() ? 0 : m_ScatterInstanceBuffer.Address();
-            cullFrame.ScatterVisibility = m_ScatterInstances.empty() ? 0 : m_ScatterVisibilityBuffer.Address();
+            cullFrame.ScatterInstances = m_ScatterInstanceCount == 0 ? 0 : m_ScatterInstanceBuffer.Address();
+            cullFrame.ScatterVisibility = m_ScatterInstanceCount == 0 ? 0 : m_ScatterVisibilityBuffer.Address();
             cullFrame.ScatterKinds = m_CullInputBuffer.Address() + scatterKindOffset;
             cullFrame.ScatterBatches = m_CullInputBuffer.Address() + scatterBatchOffset;
             cullFrame.Padding = 0;
