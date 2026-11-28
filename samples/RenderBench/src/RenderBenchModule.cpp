@@ -153,6 +153,13 @@ public:
             CreateTrees(scene, assetManager, trees, as);
         }
 
+        // Alders=<count> is a stand of black alders from Megascans, as entities or with Scatter=1.
+        if (const uint32_t alders = count("Alders"))
+        {
+            const TreesAs as = count("Scatter") > 0 ? TreesAs::Scattered : TreesAs::Entities;
+            CreateTrees(scene, assetManager, alders, as, TreeModels::Alder);
+        }
+
         if (const uint32_t terrain = count("Terrain"))
             // GrassBlades=<blades a square unit> grows grass on the terrain, Grass=<units between two clumps>
             // scatters clumps of grass as meshes, and GrassDistance=<units> is how far either is drawn.

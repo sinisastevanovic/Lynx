@@ -104,6 +104,7 @@ namespace Lynx
         // Puts what the vertices of a foliage submesh know about their leaves on the GPU, one entry per
         // vertex. Shaders reach it through its address, which an instance of the submesh carries.
         std::shared_ptr<const GpuBuffer> CreateLeafData(std::span<const LeafVertex> leaves);
+        std::shared_ptr<const GpuBuffer> CreateWindData(std::span<const WindVertex> wind);
 
         // Makes a texture on the GPU from pixels, with all its smaller sizes if the specification asks for them.
         // Null if the pixels are missing or the format cannot be used.

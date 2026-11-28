@@ -16,7 +16,8 @@ namespace Lynx
         // 4: foliage has levels of detail, and its vertices know their leaf.
         // 5: large pieces of foliage are thinned out too, from a later level on.
         // 6: a vertex of foliage knows from which level on it moves, not its whole piece.
-        constexpr uint32_t s_MeshVersion = 6;
+        // 7: a submesh can hold how its vertices move in the wind.
+        constexpr uint32_t s_MeshVersion = 7;
         constexpr uint32_t s_MeshMagicNumber = 0x4d43584c; // "LXCM"
 
         // More than any mesh has. A damaged file that claims more is refused before memory is reserved for it.
@@ -32,6 +33,7 @@ namespace Lynx
             writer.WriteArray(submesh.Lods);
             writer.WriteArray(submesh.Leaves);
             writer.Write(submesh.LeafSize);
+            writer.WriteArray(submesh.Wind);
             writer.Write(submesh.BoundingSphere);
 
             const auto& material = submesh.MaterialData;
@@ -59,6 +61,7 @@ namespace Lynx
                 && !submesh.Lods.empty()
                 && reader.ReadArray(submesh.Leaves, s_LargestVertexCount)
                 && reader.Read(submesh.LeafSize)
+                && reader.ReadArray(submesh.Wind, s_LargestVertexCount)
                 && reader.Read(submesh.BoundingSphere)
                 && reader.Read(material.AlbedoColor)
                 && reader.Read(material.Metallic)

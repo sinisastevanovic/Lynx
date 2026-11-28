@@ -16,6 +16,15 @@ public struct LeafVertex
     public uint pivotZAndLevels;
 };
 
+// How a vertex of a plant moves in the wind, as whoever made the model painted it. Has to match
+// WindVertex in StaticMesh.h, which stores four bytes: they are read as one number here.
+public struct WindVertex
+{
+    // From the lowest byte: how far the vertex goes along as the whole plant leans, how loosely it
+    // hangs, a byte that is not read, and how much light reaches it inside the crown.
+    public uint packed;
+};
+
 // Where an instance is in the world: the first three rows of its matrix. The fourth is always 0, 0, 0, 1.
 // Kept apart from the rest of the instance, because it is what changes when something moves, and kept
 // twice: in a buffer for this frame and in one for the frame before. Has to match InstanceTransform in GpuScene.h.
@@ -52,6 +61,10 @@ public struct MeshInstance
     // reaches sideways from there, in the mesh's own space. Zero for everything else.
     public float swayHeight;
     public float swayReach;
+
+    // For a plant whose model says how its vertices move in the wind. Null for one whose motion is
+    // worked out from where its vertices are.
+    public WindVertex* wind;
 };
 
 // How large a scattered instance is, against its mesh. Has to match ScatterInstance::Size in Scatter.h.
@@ -148,6 +161,10 @@ public struct LeafPlace
 
     // The centre of the leaf the vertex is part of. The vertex itself where there are no leaves.
     public float3 pivot;
+
+    // For a plant with painted wind: how far the vertex goes along as the plant leans, in x, and how
+    // loosely it hangs, in y, both from 0 to 1. Negative for a plant without.
+    public float2 painted;
 };
 
 // Where a vertex of a mesh is, in the mesh's own space, at the level the mesh is drawn in. Only foliage
@@ -162,9 +179,15 @@ public LeafPlace leafPlace(MeshInstance instance, float3 position, uint vertexIn
     LeafPlace place;
     place.position = position;
     place.pivot = position;
+    place.painted = float2(-1.0, -1.0);
 
     // The wind needs the centre of a leaf at every level, the levels only from the first coarser one on.
     bool isInWind = instance.swayHeight > 0.0 && scene.wind.z > 0.0;
+    if (isInWind && instance.wind != nullptr)
+    {
+        uint packed = instance.wind[int(vertexIndex) - instance.vertexOffset].packed;
+        place.painted = float2(float(packed & 0xFF), float((packed >> 8) & 0xFF)) / 255.0;
+    }
     if (instance.leaves == nullptr || (level <= 0.0 && !isInWind))
         return place;
 
@@ -308,14 +331,20 @@ public float3 windOn(MeshInstance instance, float4x4 model, LeafPlace place, flo
     float pace = 2.5 * rsqrt(max(worldHeight, 1.0) * 0.1);
     float lean = min(pressure * (0.6 + 0.4 * sin(time * pace + plantPhase)), 1.2);
     float swing = 0.3 * sin(time * pace * 0.83 + plantPhase * 1.7);
-    float bend = plantBend * windOnPlant(speed) * near * height * height * worldHeight;
+    // How far a vertex goes along is painted, or taken from its height: the top bends most.
+    bool isPainted = place.painted.x >= 0.0;
+    // The two are multiplied out apart, so that a plant without painted wind comes out to the last
+    // digit as it did before there was any.
+    float bend = isPainted
+        ? plantBend * windOnPlant(speed) * near * place.painted.x * worldHeight
+        : plantBend * windOnPlant(speed) * near * height * height * worldHeight;
     float2 push = (direction * lean + across * swing) * bend;
     float3 bent = fromRoot + float3(push.x, 0.0, push.y);
     bent *= sqrt(dot(fromRoot, fromRoot) / max(dot(bent, bent), 1e-8));
 
     // The branches. Not the foot of the trunk, however wide it is.
     float outwards = saturate(length(inMesh.xz) / instance.swayReach);
-    float branch = outwards * outwards * saturate(height * 4.0);
+    float branch = isPainted ? place.painted.y : outwards * outwards * saturate(height * 4.0);
     float branchPhase = plantPhase + dot(inMesh, float3(1.3, 0.7, 1.9)) * (3.0 / instance.swayReach);
     float lift = (sin(time * 5.1 + branchPhase) + 0.5 * sin(time * 11.3 + branchPhase * 2.3)) / 1.5;
     float give = 0.5 * sin(time * 4.3 + branchPhase * 1.3 + 1.0);
@@ -329,7 +358,9 @@ public float3 windOn(MeshInstance instance, float4x4 model, LeafPlace place, flo
     {
         float leafPhase = frac(sin(dot(place.pivot, float3(12.9898, 78.233, 37.719))) * 43758.5453) * twoPi;
         float rock = (sin(time * 19.0 + leafPhase) + 0.5 * sin(time * 31.0 + leafPhase * 1.9)) / 1.5;
-        float angle = leafRock * windOnLeaves(speed) * min(pressure, 1.5) * flutterNear * rock * saturate(longestLeaf * scale / armLength);
+        // A painted plant says which of its pieces hang loosely: a leaf does, a twig's stem does not.
+        float loose = isPainted ? place.painted.y : 1.0;
+        float angle = leafRock * windOnLeaves(speed) * min(pressure, 1.5) * flutterNear * rock * loose * saturate(longestLeaf * scale / armLength);
         float3 axis = float3(across.x, 0.35 * sin(leafPhase * 3.0), across.y);
         leafArm += angle * cross(axis, leafArm);
     }

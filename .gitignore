@@ -22,6 +22,9 @@ samples/RenderBench/assets/Models/fir_tree_01/
 samples/RenderBench/assets/Models/pine_tree_01/
 samples/RenderBench/assets/Models/grass_medium_01/
 
+# A Megascans tree that tools/convert-megascans-tree.py makes from an export out of Unreal Engine.
+samples/RenderBench/assets/Models/black_alder/
+
 # Ground textures the same script downloads.
 samples/RenderBench/assets/Textures/forest_ground_04/
 samples/RenderBench/assets/Textures/rock_face_03/

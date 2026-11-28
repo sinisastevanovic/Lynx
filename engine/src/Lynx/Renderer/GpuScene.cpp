@@ -221,6 +221,7 @@ namespace Lynx
         // leaves or needles make up most of it, which is true of a tree and a bush and not of a
         // hall with ivy on a wall. A plant stands on its mesh's origin and grows upwards from it.
         // A setting of the mesh asset can take the guess's place once meshes have settings.
+        // A model that says how its vertices move in the wind is a plant without any guessing.
         Sway SwayOf(const StaticMesh& mesh)
         {
             const AABB& bounds = mesh.GetBounds();
@@ -229,12 +230,14 @@ namespace Lynx
 
             const float meshRadius = 0.5f * glm::length(bounds.Max - bounds.Min);
             float foliageRadius = 0.0f;
+            bool hasPaintedWind = false;
             for (const Submesh& submesh : mesh.GetSubmeshes())
             {
                 if (submesh.LeafData)
                     foliageRadius = std::max(foliageRadius, submesh.BoundingSphere.w);
+                hasPaintedWind |= submesh.WindData != nullptr;
             }
-            if (foliageRadius < 0.5f * meshRadius)
+            if (foliageRadius < 0.5f * meshRadius && !hasPaintedWind)
                 return {};
 
             const glm::vec3 farthest = glm::max(glm::abs(bounds.Min), glm::abs(bounds.Max));
@@ -245,7 +248,7 @@ namespace Lynx
     GpuScene::GpuScene(GraphicsContext& context, UploadQueue& uploads, MaterialTable& materials)
         : m_Context(context), m_Uploads(uploads), m_Materials(materials)
     {
-        static_assert(sizeof(GpuInstance) == 56);
+        static_assert(sizeof(GpuInstance) == 64);
         static_assert(sizeof(InstanceTransform) == 48);
     }
 
@@ -315,6 +318,7 @@ namespace Lynx
             instance.EntityId = entityId;
             instance.Batch = batchIndex;
             instance.LeafData = submesh.LeafData ? submesh.LeafData->Address() : 0;
+            instance.WindData = submesh.WindData ? submesh.WindData->Address() : 0;
             instance.SwayHeight = sway.Height;
             instance.SwayReach = sway.Reach;
             m_Transforms[place] = InstanceTransform::From(transform);
@@ -606,6 +610,7 @@ namespace Lynx
             shared.EntityId = -1;
             shared.Batch = NoBatch;
             shared.LeafData = submesh.LeafData ? submesh.LeafData->Address() : 0;
+            shared.WindData = submesh.WindData ? submesh.WindData->Address() : 0;
             shared.SwayHeight = sway.Height;
             shared.SwayReach = sway.Reach;
 

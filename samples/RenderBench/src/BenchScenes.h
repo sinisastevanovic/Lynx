@@ -111,7 +111,19 @@ enum class TreesAs
     Scattered
 };
 
-void CreateTrees(Scene& scene, AssetManager& assetManager, uint32_t count, TreesAs as);
+// Which trees a stand is made of.
+enum class TreeModels
+{
+    // Nine firs, pines and saplings from Poly Haven, which tools/fetch-polyhaven.ps1 fetches.
+    Conifers,
+
+    // One black alder from Megascans, 203,000 triangles and 16 units tall, which
+    // tools/convert-megascans-tree.py makes from an export out of Unreal Engine. It is on no server
+    // to fetch from: whoever wants to draw it has to own the tree.
+    Alder
+};
+
+void CreateTrees(Scene& scene, AssetManager& assetManager, uint32_t count, TreesAs as, TreeModels models = TreeModels::Conifers);
 
 // A square of hilly ground, made from noise: a terrain of the given number of heights a side, one
 // unit apart, around the middle of the scene. The same hills in every run.

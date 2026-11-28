@@ -298,6 +298,17 @@ namespace Lynx
         return foliage;
     }
 
+    std::vector<WindVertex> PackWind(std::span<const Vertex> vertices)
+    {
+        const auto asByte = [](float share) { return static_cast<uint8_t>(std::lround(std::clamp(share, 0.0f, 1.0f) * 255.0f)); };
+
+        std::vector<WindVertex> packed;
+        packed.reserve(vertices.size());
+        for (const Vertex& vertex : vertices)
+            packed.push_back({ asByte(vertex.Wind.x), asByte(vertex.Wind.y), asByte(vertex.Wind.z), asByte(vertex.Wind.w) });
+        return packed;
+    }
+
     std::vector<LeafVertex> PackLeaves(std::span<const Leaf> leaves, const glm::vec4& boundingSphere)
     {
         const float radius = std::max(boundingSphere.w, 0.000001f);

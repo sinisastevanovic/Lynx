@@ -125,6 +125,8 @@ namespace Lynx
                 submesh.Leaves = PackLeaves(foliage.Leaves, submesh.BoundingSphere);
                 submesh.LeafSize = foliage.LeafSize;
             }
+            if (submesh.HasPaintedWind)
+                submesh.Wind = PackWind(submesh.Vertices);
             submesh.Vertices = {};
         }
 
@@ -206,6 +208,8 @@ namespace Lynx
                 sub.LeafData = Engine::Get().GetRenderer().CreateLeafData(source.Leaves);
                 sub.LeafSize = source.LeafSize;
             }
+            if (!source.Wind.empty())
+                sub.WindData = Engine::Get().GetRenderer().CreateWindData(source.Wind);
             sub.IndexCount = source.Lods.front().IndexCount;
             sub.Material = material;
             sub.Name = source.Name;
@@ -258,6 +262,15 @@ namespace Lynx
             if (primitive.attributes.count("TEXCOORD_0"))
                 uvs = GLTFHelpers::ReadFloatBuffer(model, model.accessors[primitive.attributes.at("TEXCOORD_0")]);
 
+            // How the vertices move in the wind, in a model that says so, see WindVertex.
+            std::vector<float> wind;
+            if (primitive.attributes.count("_WIND"))
+            {
+                const auto& accessor = model.accessors[primitive.attributes.at("_WIND")];
+                if (accessor.type == TINYGLTF_TYPE_VEC4)
+                    wind = GLTFHelpers::ReadFloatBuffer(model, accessor);
+            }
+
             if (primitive.attributes.count("COLOR_0"))
             {
                 const auto& accessor = model.accessors[primitive.attributes.at("COLOR_0")];
@@ -269,6 +282,7 @@ namespace Lynx
 
             size_t vertexCount = positions.size() / 3;
             sourceData.Vertices.resize(vertexCount);
+            sourceData.HasPaintedWind = wind.size() == vertexCount * 4;
 
             for (size_t i = 0; i < vertexCount; ++i)
             {
@@ -317,6 +331,9 @@ namespace Lynx
                 {
                     sourceData.Vertices[i].Color = {1, 1, 1, 1};
                 }
+
+                if (sourceData.HasPaintedWind)
+                    sourceData.Vertices[i].Wind = { wind[i * 4], wind[i * 4 + 1], wind[i * 4 + 2], wind[i * 4 + 3] };
             }
 
             if (primitive.indices >= 0)

@@ -272,10 +272,31 @@ build\bin\Debug\LynxSandboxGame.exe
   shadow's depth change. In still air it costs nothing. In a breeze the Forest is 1.7 % slower and
   Trees, 49 million triangles close up, 8 %, most of it the second place for the motion. A benchmark
   takes `Wind=<metres a second>`.
+- **Painted wind.** A model can say itself how its vertices move in the wind, in place of the guess
+  from where they are: a glTF attribute named `_WIND`, four numbers from 0 to 1 a vertex
+  (`WindVertex` in `StaticMesh.h`, four bytes, in a buffer per submesh that an instance carries the
+  address of, like the leaves': `Submesh::WindData`, `GpuInstance::WindData`). The first says how far
+  a vertex goes along as the whole plant leans, the second how loosely it hangs: that one takes the
+  place of the guess for the branches' motion and scales how far a leaf rocks. The third is not read
+  and the fourth, how much light reaches the vertex inside the crown, not yet. Such a mesh is a plant
+  without any guessing (`SwayOf`). `leafPlace` reads the two numbers into `LeafPlace::painted`,
+  negative for a plant without, and `windOn` is otherwise the same. These are the vertex colours of
+  a tree made for Unreal Engine, whose "simple wind" reads red and green in the same two roles.
+  Unreal's "advanced wind", every branch turned about where it is attached (pivot painter), is not
+  done: the second texture coordinates that name a vertex's branch are kept in the file for it.
+- **Megascans trees.** `tools/convert-megascans-tree.py`, run by Blender without its window, turns a
+  tree exported from Unreal Engine (an FBX and its folder of textures) into a glTF the engine loads:
+  the finest real level of the FBX (LOD1: LOD0 is the stand-in next to the Nanite mesh), in metres
+  with Y up, the vertex colours as `_WIND`, and the 8K textures made smaller and repacked, the
+  opacity into the colour's alpha, the normal map's green turned around, roughness into green of an
+  "arm" picture. Megascans packs opacity, roughness, translucency for leaves and occlusion, roughness,
+  displacement for bark. The Alder benchmark (`Alders=<count>`) draws a stand of one black alder,
+  203,000 triangles and 16 units tall. Its files are in no repository and on no server: whoever
+  draws it has to own the tree and convert it into `samples/RenderBench/assets/Models/black_alder`.
 - **Scattered instances.** Trees, rocks and the like that fill a landscape are not entities (step 3.12 of
   Renderer V2). One is a `ScatterInstance` of 16 bytes (`Scene/Scatter.h`): where it stands, its turn about
   the upward axis, its size and its kind, which is a mesh. It always stands upright. An entity with a
-  mesh costs 152 bytes per submesh on the GPU. A `ScatterComponent` in a scene's registry holds a list of
+  mesh costs 160 bytes per submesh on the GPU. A `ScatterComponent` in a scene's registry holds a list of
   them with their kinds. It is not a saved component: whoever scatters makes it anew, and replaces it as a
   whole. `SceneRenderer` hands it to `GpuScene::AddScatter`. There they are a second source of instances
   for the same batches: what the scattered instances of a submesh share, its geometry and material, is one

@@ -72,6 +72,9 @@ namespace Lynx
     // The leaves in the form the GPU reads them, for a submesh inside the given sphere.
     std::vector<LeafVertex> PackLeaves(std::span<const Leaf> leaves, const glm::vec4& boundingSphere);
 
+    // How the vertices move in the wind, in the form the GPU reads it, see WindVertex.
+    std::vector<WindVertex> PackWind(std::span<const Vertex> vertices);
+
     // The vertices of a submesh in the form the GPU stores them, see PackedVertex.
     std::vector<PackedVertex> PackVertices(std::span<const Vertex> vertices);
 

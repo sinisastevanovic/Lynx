@@ -1445,6 +1445,18 @@ namespace Lynx
         return buffer;
     }
 
+    std::shared_ptr<const GpuBuffer> Renderer::CreateWindData(std::span<const WindVertex> wind)
+    {
+        GpuBufferDesc desc;
+        desc.Size = wind.size_bytes();
+        desc.Usage = vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst;
+        desc.Name = "WindData";
+
+        auto buffer = std::make_shared<GpuBuffer>(*m_Context, desc);
+        m_Frame->Uploads->Upload(buffer->Handle(), 0, std::as_bytes(wind));
+        return buffer;
+    }
+
     void Renderer::OnResize(uint32_t width, uint32_t height)
     {
         if (width == 0 || height == 0)

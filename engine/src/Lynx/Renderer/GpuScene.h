@@ -69,6 +69,10 @@ namespace Lynx
         // and how far it reaches sideways from there, both in its own space. Zero for everything else.
         float SwayHeight;
         float SwayReach;
+
+        // For a plant whose model says how its vertices move in the wind, the address of that, see
+        // WindVertex. Zero for one whose motion is worked out from where its vertices are.
+        uint64_t WindData;
     };
 
     // The farthest the wind moves a vertex of a plant, as a share of the plant's height plus its reach.
@@ -107,7 +111,7 @@ namespace Lynx
     //
     // Scattered instances (ScatterInstance) are a second source of instances for the same batches. One
     // is 16 bytes in a buffer of its own, however many submeshes its mesh has, where an instance with a
-    // place is 152 bytes per submesh. What the scattered instances of a submesh share, its geometry and
+    // place is 160 bytes per submesh. What the scattered instances of a submesh share, its geometry and
     // material, is held once, by an instance with a place of its own that is never drawn itself. Culling
     // counts both sources into the same draw commands, and an entry of the list of drawn instances says
     // which source it is from, so the passes and their draw calls know nothing of the difference.

@@ -20,6 +20,10 @@ namespace Lynx
         glm::vec4 Tangent;
         glm::vec2 TexCoord;
         glm::vec4 Color;
+
+        // How the vertex moves in the wind, as whoever made the model painted it, see WindVertex.
+        // Zero where the file holds none.
+        glm::vec4 Wind{ 0.0f };
     };
 
     // One level of detail of a submesh: the same surface in fewer triangles, for when it is small on screen.
@@ -54,6 +58,25 @@ namespace Lynx
         uint8_t FirstLevel;
     };
 
+    // How a vertex of a plant moves in the wind, painted by whoever made the model and not guessed
+    // from where the vertex is. A model file holds it as an attribute named _WIND, four numbers from
+    // 0 to 1 a vertex, which tools/convert-megascans-tree.py writes from the vertex colours of a tree
+    // that was made for Unreal Engine. Shaders read it as one number in Mesh.slang.
+    struct WindVertex
+    {
+        // How far the vertex goes along as the whole plant leans: nothing at its foot, all at its top.
+        uint8_t Bend;
+
+        // How loosely it hangs: nothing on the trunk, all at the end of a twig.
+        uint8_t Flutter;
+
+        // Not read. A Megascans tree keeps a small number here, which Unreal's materials do not read either.
+        uint8_t Spare;
+
+        // How much of the light reaches it inside the crown. Not read yet.
+        uint8_t CrownLight;
+    };
+
     struct Submesh
     {
         // Where the renderer has the vertices and indices.
@@ -72,6 +95,9 @@ namespace Lynx
         // mesh's units. Null and zero for everything else.
         std::shared_ptr<const GpuBuffer> LeafData;
         float LeafSize = 0.0f;
+
+        // For a plant with painted wind: one WindVertex per vertex, on the GPU. Null for everything else.
+        std::shared_ptr<const GpuBuffer> WindData;
         std::shared_ptr<Material> Material;
         std::string Name;
     };
@@ -88,6 +114,10 @@ namespace Lynx
         // For foliage, see Submesh. Empty and zero for everything else.
         std::vector<LeafVertex> Leaves;
         float LeafSize = 0.0f;
+
+        // True if the file holds how its vertices move in the wind, and what it holds, packed. See Submesh.
+        bool HasPaintedWind = false;
+        std::vector<WindVertex> Wind;
         std::string Name;
 
         // The vertices as the GPU stores them, made where the file is read so that it happens off the main thread.
