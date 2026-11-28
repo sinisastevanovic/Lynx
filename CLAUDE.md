@@ -577,9 +577,17 @@ build\bin\Debug\LynxSandboxGame.exe
   scene constants point to (`scene.exposure`), and bloom and the composite pass multiply by it, so bloom comes
   after exposure. The settings are `ExposureSettings` in `Scene/Exposure.h`, itself the component "Exposure":
   automatic or fixed, compensation in stops, limits and speeds. A benchmark's frames have a fixed length, so its
-  exposure is the same in every run. Views with raw colours have none. The tone curve is the fitted ACES curve
-  with the factor of 0.6 it was fitted for, and the picture goes to the screen through the sRGB curve
-  (`forScreen` in `Composite.slang`, undone by `shownAsItIs` for the view modes).
+  exposure is the same in every run. Views with raw colours have none. The picture goes to the screen through
+  the sRGB curve (`forScreen` in `Composite.slang`, undone by `shownAsItIs` for the view modes).
+- **Tone curve.** How the light of the picture is squeezed into what a screen shows is a look, and a
+  setting (`ToneCurve` in `Renderer/ToneCurve.h`, `Renderer::SetToneCurve`, "Tone Curve" in the render
+  settings panel, `ToneCurve=<number>` in a benchmark), not saved with anything yet. Three, all in
+  `Composite.slang`: the fitted ACES curve with the factor of 0.6 it was fitted for, which is the
+  default and what every picture before 28 November 2026 was made with, the film curve of Unreal
+  Engine with its default settings (written from its maths, without its blue correction and its
+  widening of colours, which belong to its colour grading), and AgX as Blender has it (the numbers
+  from three.js, after Filament). At 1080p the film curve costs 0.019 ms more than the fit and AgX
+  0.008 ms. A further curve is a further enum value, its name and a function in the shader.
 - **Cube textures.** `GpuTextureDesc::IsCube` makes six square faces that a shader reads by a direction
   (`cubeTextures[index]` in `Textures.slang`). Cubes have a table of their own in the shared bindings, with
   their own indices: `SharedBindings::AddCubeTexture`, and a `TextureSlot` made with `TextureTable::Cube`.

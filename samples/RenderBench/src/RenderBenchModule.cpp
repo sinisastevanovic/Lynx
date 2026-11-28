@@ -75,6 +75,9 @@ public:
         AmbientOcclusionSettings& occlusion = engine.GetRenderer().GetAmbientOcclusionSettings();
         occlusion.Enabled = settings.Parameter("AO", occlusion.Enabled ? 1.0 : 0.0) > 0.0;
 
+        // ToneCurve=<number> picks the look of the finished picture, see ToneCurve.h.
+        engine.GetRenderer().SetToneCurve(static_cast<ToneCurve>(std::clamp(static_cast<int>(settings.Parameter("ToneCurve", static_cast<double>(engine.GetRenderer().GetToneCurve()))), 0, static_cast<int>(ToneCurve::Count) - 1)));
+
         // ContactShadows=0 leaves the sun's fine shadows out, ContactShadowsEverywhere=1 draws them
         // in a scene without grass too, ContactShadowSteps and ContactShadowReach set how they are found.
         SunContactSettings& contact = engine.GetRenderer().GetSunContactSettings();

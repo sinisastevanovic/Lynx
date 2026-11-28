@@ -174,6 +174,10 @@ namespace Lynx
         const TemporalSettings& GetTemporalSettings() const { return m_TemporalSettings; }
 
         SunContactSettings& GetSunContactSettings() { return m_SunContactSettings; }
+
+        // The look the finished picture is given.
+        ToneCurve GetToneCurve() const { return m_ToneCurve; }
+        void SetToneCurve(ToneCurve curve) { m_ToneCurve = curve; }
         AmbientOcclusionSettings& GetAmbientOcclusionSettings() { return m_AmbientOcclusionSettings; }
         const AmbientOcclusionSettings& GetAmbientOcclusionSettings() const { return m_AmbientOcclusionSettings; }
 
@@ -241,6 +245,7 @@ namespace Lynx
         TemporalSettings m_TemporalSettings;
         AmbientOcclusionSettings m_AmbientOcclusionSettings;
         SunContactSettings m_SunContactSettings;
+        ToneCurve m_ToneCurve = ToneCurve::AcesFit;
 
         // What ShowTexturePreview asked for since the last frame was drawn, and where the texture
         // table has the pictures the last frame drew, by their keys.

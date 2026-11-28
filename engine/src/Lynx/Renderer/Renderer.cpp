@@ -898,6 +898,7 @@ namespace Lynx
         m_CurrentFrameData.Temporal = m_TemporalSettings;
         m_CurrentFrameData.AmbientOcclusion = m_AmbientOcclusionSettings;
         m_CurrentFrameData.SunContactShadows = m_SunContactSettings;
+        m_CurrentFrameData.Tone = m_ToneCurve;
         m_PreviousClipViewProjection = unjittered;
 
         // The sun's shadow. Its maps keep the usual depth: the sun's view has no perspective, so the

@@ -9,6 +9,7 @@
 #include "Atmosphere.h"
 #include "DebugRenderer.h"
 #include "ShadowCascades.h"
+#include "ToneCurve.h"
 #include "ViewMode.h"
 #include "Lynx/Asset/StaticMesh.h"
 #include "Lynx/Scene/Exposure.h"
@@ -664,6 +665,9 @@ namespace Lynx
         GpuTexture* SunContact = nullptr;
         uint32_t SunContactIndex = NoSceneOcclusion;
         SunContactSettings SunContactShadows;
+
+        // The look the finished picture is given, see ToneCurve.
+        ToneCurve Tone = ToneCurve::AcesFit;
 
         // Where the finished picture goes: the window, or the editor's viewport picture.
         GpuTexture* Output = nullptr;

@@ -74,6 +74,22 @@ namespace Lynx
                 ImGui::SetItemTooltip("How long what a pixel's occlusion was keeps counting. Longer takes more grain out of a moving picture and follows a change later. 0 keeps no history.");
             }
 
+            if (ImGui::CollapsingHeader("Tone Curve", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                const ToneCurve current = renderer.GetToneCurve();
+                if (ImGui::BeginCombo("Look", ToneCurveName(current)))
+                {
+                    for (int index = 0; index < static_cast<int>(ToneCurve::Count); ++index)
+                    {
+                        const ToneCurve curve = static_cast<ToneCurve>(index);
+                        if (ImGui::Selectable(ToneCurveName(curve), curve == current))
+                            renderer.SetToneCurve(curve);
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::SetItemTooltip("How the light of the picture becomes what a screen can show. A look, like a film stock: they differ most in what is very bright and colourful.");
+            }
+
             if (ImGui::CollapsingHeader("Contact Shadows", ImGuiTreeNodeFlags_DefaultOpen))
             {
                 SunContactSettings& contact = renderer.GetSunContactSettings();

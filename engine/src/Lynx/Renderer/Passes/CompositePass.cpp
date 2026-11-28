@@ -20,7 +20,9 @@ namespace Lynx
             uint32_t SceneTexture;
             uint32_t BloomTexture;
             uint32_t LinearSampler;
-            int ToneMapped;
+
+            // Zero for colours that are shown as they are, else one more than the ToneCurve.
+            int ToneCurve;
             uint32_t ShownInsteadTexture;
             int ShownInstead;
         };
@@ -117,7 +119,7 @@ namespace Lynx
         push.SceneTexture = renderData.SceneColorIndex;
         push.BloomTexture = renderData.BloomTextureIndex;
         push.LinearSampler = m_LinearSampler;
-        push.ToneMapped = ShowsRawColours(renderData.Viewing.Mode) ? 0 : 1;
+        push.ToneCurve = ShowsRawColours(renderData.Viewing.Mode) ? 0 : 1 + static_cast<int>(renderData.Tone);
         if (renderData.Viewing.Mode == ViewMode::Motion)
         {
             push.ShownInsteadTexture = renderData.SceneMotionIndex;
