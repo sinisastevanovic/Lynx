@@ -32,6 +32,11 @@ namespace Lynx
         Count
     };
 
+    // The look a picture has unless something says otherwise. Sinisa picked it by eye across the
+    // benchmark scenes on 29 November 2026, over the fitted ACES curve that every picture before
+    // that day was made with.
+    constexpr ToneCurve DefaultToneCurve = ToneCurve::AgXPunchy;
+
     constexpr const char* ToneCurveName(ToneCurve curve)
     {
         switch (curve)

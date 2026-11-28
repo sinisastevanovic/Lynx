@@ -673,7 +673,7 @@ namespace Lynx
         SunContactSettings SunContactShadows;
 
         // The look the finished picture is given, see ToneCurve.
-        ToneCurve Tone = ToneCurve::AcesFit;
+        ToneCurve Tone = DefaultToneCurve;
 
         // Where the finished picture goes: the window, or the editor's viewport picture.
         GpuTexture* Output = nullptr;

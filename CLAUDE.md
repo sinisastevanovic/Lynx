@@ -589,15 +589,16 @@ build\bin\Debug\LynxSandboxGame.exe
 - **Tone curve.** How the light of the picture is squeezed into what a screen shows is a look, and a
   setting (`ToneCurve` in `Renderer/ToneCurve.h`, `Renderer::SetToneCurve`, "Tone Curve" in the render
   settings panel, `ToneCurve=<number>` in a benchmark), not saved with anything yet. Four, all in
-  `Composite.slang`: the fitted ACES curve with the factor of 0.6 it was fitted for, which is the
-  default and what every picture before 28 November 2026 was made with, the film curve of Unreal
+  `Composite.slang`: the fitted ACES curve with the factor of 0.6 it was fitted for, which every
+  picture before 29 November 2026 was made with (`ToneCurve=0` draws those again), the film curve of Unreal
   Engine with its default settings (written from its maths, without its blue correction and its
   widening of colours, which belong to its colour grading), and AgX as Blender has it (the numbers
   from three.js, after Filament), plain and with the look "Punchy" on top (Filament's numbers), which
   gives back the contrast and colour the plain one lacks. At 1080p the film curve costs 0.019 ms more
   than the fit and AgX 0.008 ms, with or without the look. The punchy one is exposed
-  half a stop brighter than the plain one, or its power leaves the shade too dark. Sinisa likes the
-  fit best so far (28 November 2026), found plain AgX far too flat and quite likes the punchy one. A further curve is a further enum value, its name and a function in the shader.
+  half a stop brighter than the plain one, or its power leaves the shade too dark. The punchy one is the
+  default (`DefaultToneCurve`), picked by Sinisa by eye on 29 November 2026: plain AgX was far too
+  flat. A curve that is not picked costs nothing: the shader takes one branch a pixel. A further curve is a further enum value, its name and a function in the shader.
 - **Cube textures.** `GpuTextureDesc::IsCube` makes six square faces that a shader reads by a direction
   (`cubeTextures[index]` in `Textures.slang`). Cubes have a table of their own in the shared bindings, with
   their own indices: `SharedBindings::AddCubeTexture`, and a `TextureSlot` made with `TextureTable::Cube`.

@@ -245,7 +245,7 @@ namespace Lynx
         TemporalSettings m_TemporalSettings;
         AmbientOcclusionSettings m_AmbientOcclusionSettings;
         SunContactSettings m_SunContactSettings;
-        ToneCurve m_ToneCurve = ToneCurve::AcesFit;
+        ToneCurve m_ToneCurve = DefaultToneCurve;
 
         // What ShowTexturePreview asked for since the last frame was drawn, and where the texture
         // table has the pictures the last frame drew, by their keys.
