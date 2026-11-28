@@ -255,6 +255,10 @@ namespace Lynx
         if (LXUI::DrawCheckBox("Two Sided", material->TwoSided))
             m_IsDirty = true;
 
+        // What the red channel of the picture holds cannot be seen from the picture.
+        if (LXUI::DrawSliderFloat("Occlusion in Red of Metallic Roughness Map", material->Occlusion, 0.0f, 1.0f, 0.0f))
+            m_IsDirty = true;
+
         if (LXUI::DrawColorControl("Albedo Color", material->AlbedoColor))
             m_IsDirty = true;
 

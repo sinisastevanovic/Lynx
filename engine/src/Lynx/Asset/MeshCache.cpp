@@ -17,7 +17,8 @@ namespace Lynx
         // 5: large pieces of foliage are thinned out too, from a later level on.
         // 6: a vertex of foliage knows from which level on it moves, not its whole piece.
         // 7: a submesh can hold how its vertices move in the wind.
-        constexpr uint32_t s_MeshVersion = 7;
+        // 8: a material says whether its metallic-roughness picture holds occlusion.
+        constexpr uint32_t s_MeshVersion = 8;
         constexpr uint32_t s_MeshMagicNumber = 0x4d43584c; // "LXCM"
 
         // More than any mesh has. A damaged file that claims more is refused before memory is reserved for it.
@@ -45,6 +46,7 @@ namespace Lynx
             writer.Write(material.Mode);
             writer.Write(material.AlphaCutoff);
             writer.Write(material.TwoSided);
+            writer.Write(material.Occlusion);
             writer.Write(std::string_view(material.AlbedoPath));
             writer.Write(std::string_view(material.NormalPath));
             writer.Write(std::string_view(material.MetallicRoughnessPath));
@@ -71,6 +73,7 @@ namespace Lynx
                 && reader.Read(material.Mode)
                 && reader.Read(material.AlphaCutoff)
                 && reader.Read(material.TwoSided)
+                && reader.Read(material.Occlusion)
                 && reader.Read(material.AlbedoPath)
                 && reader.Read(material.NormalPath)
                 && reader.Read(material.MetallicRoughnessPath)

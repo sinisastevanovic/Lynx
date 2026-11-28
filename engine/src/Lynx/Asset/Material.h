@@ -29,6 +29,14 @@ namespace Lynx
         // Seen from both sides, like a leaf or a sheet of cloth. Otherwise the side that faces away is not drawn.
         bool TwoSided = false;
 
+        // How strongly the red channel of the metallic-roughness picture keeps the light of the sky
+        // out of the surface's own cracks and grooves, from 0 to 1 (an occlusion map, baked from the
+        // shape the surface was scanned or modelled with). Zero for a picture whose red holds no
+        // such thing, which nothing can tell from the picture: a model file says so, or a person.
+        // It is a number of the material because there is no material system yet. With one, a kind
+        // of material would say what each channel of each of its pictures holds, and this goes.
+        float Occlusion = 0.0f;
+
         glm::vec2 Tiling = { 1.0f, 1.0f };
 
         AssetHandle AlbedoTexture = AssetHandle::Null();

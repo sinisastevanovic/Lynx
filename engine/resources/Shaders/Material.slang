@@ -29,9 +29,12 @@ public struct StandardMaterial
     // What a cut-out is tested from: the albedo texture, or only its finest sizes if its alpha cuts
     // shapes out (TextureSpecification::KeepsCoverage).
     public uint cutOutTexture;
+
+    // How strongly the red channel of the metallic-roughness picture keeps the light of the sky out
+    // of the surface's own cracks and grooves, from 0 to 1. Zero for a picture that holds no such thing.
+    public float occlusion;
     uint padding0;
     uint padding1;
-    uint padding2;
 };
 
 // Reads one of a material's textures. The index comes from the table and may differ between the pixels

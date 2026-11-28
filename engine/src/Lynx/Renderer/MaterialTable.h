@@ -70,8 +70,12 @@ namespace Lynx
             uint32_t Sampler;
             uint32_t CutOutTexture;
 
+            // How strongly the red channel of the metallic-roughness picture keeps the sky's light
+            // out, zero for a picture that holds no occlusion. See Material::Occlusion.
+            float Occlusion;
+
             // Keeps the size a multiple of 16 bytes, which a shader takes it to be.
-            std::array<uint32_t, 3> Padding;
+            std::array<uint32_t, 2> Padding;
         };
 
         struct Slot

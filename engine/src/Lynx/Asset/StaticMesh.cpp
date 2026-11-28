@@ -163,6 +163,7 @@ namespace Lynx
             material->Mode = source.MaterialData.Mode;
             material->AlphaCutoff = source.MaterialData.AlphaCutoff;
             material->TwoSided = source.MaterialData.TwoSided;
+            material->Occlusion = source.MaterialData.Occlusion;
 
             // A model file says what each of its pictures is, which is more than a picture says of
             // itself. It is passed on as a first setting for textures that have none yet.
@@ -493,6 +494,19 @@ namespace Lynx
                     std::string texturePath = std::filesystem::path(filePath).parent_path().string() + "/" +
                         model.images[imageIndex].uri;
                     sourceData.MaterialData.NormalPath = texturePath;
+                }
+
+                // glTF keeps occlusion in the red channel of a picture of its own, which is nearly
+                // always the picture that holds roughness and metalness in its other two. Only
+                // then is it read: there is no place for a further picture in a material.
+                if (gltfMaterial.occlusionTexture.index >= 0)
+                {
+                    const bool isSamePicture = pbr.metallicRoughnessTexture.index >= 0
+                        && model.textures[gltfMaterial.occlusionTexture.index].source == model.textures[pbr.metallicRoughnessTexture.index].source;
+                    if (isSamePicture)
+                        sourceData.MaterialData.Occlusion = static_cast<float>(gltfMaterial.occlusionTexture.strength);
+                    else
+                        LX_CORE_WARN("{0}: material {1} has an occlusion picture of its own, which is not read. Occlusion is read from the red channel of the metallic-roughness picture.", filePath, gltfMaterial.name);
                 }
 
                 sourceData.MaterialData.EmissiveColor = glm::vec3(

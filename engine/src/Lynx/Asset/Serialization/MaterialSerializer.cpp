@@ -15,6 +15,7 @@ namespace Lynx
         json["EmissiveStrength"] = material->EmissiveStrength;
         json["AlphaCutoff"] = material->AlphaCutoff;
         json["TwoSided"] = material->TwoSided;
+        json["Occlusion"] = material->Occlusion;
         json["Tiling"] = { material->Tiling.x, material->Tiling.y };
 
         // Serialize Enums (as int for simplicity, or string for readability)
@@ -78,6 +79,7 @@ namespace Lynx
         if (json.contains("AlphaCutoff")) outMaterial.AlphaCutoff = json["AlphaCutoff"];
         if (json.contains("Tiling")) outMaterial.Tiling = getVec2(json["Tiling"]);
         outMaterial.TwoSided = json.value("TwoSided", false);
+        outMaterial.Occlusion = json.value("Occlusion", 0.0f);
 
         if (json.contains("Mode")) outMaterial.Mode = (AlphaMode)json["Mode"];
         if (json.contains("UseNormalMap")) outMaterial.UseNormalMap = json["UseNormalMap"];

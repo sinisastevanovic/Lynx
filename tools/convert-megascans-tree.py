@@ -55,14 +55,14 @@ os.makedirs(os.path.join(args.output, "textures"), exist_ok=True)
 def material_kind(slot_name):
     lowered = slot_name.lower()
     if "twosided" in lowered:
-        return {"folder": "TwoSided/" + args.season, "stem": "TwoSided_" + args.season, "cut_out": True, "size": args.leaf_size, "key": "leaves"}
+        return {"folder": "TwoSided/" + args.season, "stem": "TwoSided_" + args.season, "cut_out": True, "lets_light_through": True, "size": args.leaf_size, "key": "leaves"}
     if "decoration" in lowered:
-        return {"folder": "Decoration", "stem": "Decoration", "cut_out": True, "size": args.bark_size, "key": "decoration"}
+        return {"folder": "Decoration", "stem": "Decoration", "cut_out": True, "lets_light_through": False, "size": args.bark_size, "key": "decoration"}
     if "tileable" in lowered:
-        return {"folder": "Tileable", "stem": "Tileable", "cut_out": False, "size": args.bark_size, "key": "branches"}
+        return {"folder": "Tileable", "stem": "Tileable", "cut_out": False, "lets_light_through": False, "size": args.bark_size, "key": "branches"}
     if "trunk" in lowered:
         number = lowered.split("trunk_")[-1][:2] if "trunk_" in lowered else "01"
-        return {"folder": "Trunk/Trunk_" + number, "stem": "Trunk_" + number, "cut_out": False, "size": args.bark_size, "key": "trunk"}
+        return {"folder": "Trunk/Trunk_" + number, "stem": "Trunk_" + number, "cut_out": False, "lets_light_through": False, "size": args.bark_size, "key": "trunk"}
     return None
 
 
@@ -105,17 +105,25 @@ def convert_textures(kind):
     files["colour"] = "textures/" + base + ("_colour.png" if kind["cut_out"] else "_colour.jpg")
     write_pixels(colour, size, os.path.join(args.output, files["colour"]), kind["cut_out"])
 
-    # For what is cut out, the mask's third channel says how much light passes through: all of it
-    # nowhere, most through a leaf, none through the twig it hangs on. It goes into the alpha.
+    # Megascans packs three masks into one picture, and which three depends on the material:
+    #   leaves:      opacity, roughness, how much light passes through
+    #   decoration:  opacity, roughness, occlusion (the moss and stubs that sit on the bark)
+    #   bark:        occlusion, roughness, displacement
+    # Occlusion goes into red and what passes through into the alpha: none through anything but a
+    # leaf, and none through the twig a leaf hangs on, which is on the same picture.
     arm = np.ones_like(mask)
-    arm[:, 0] = 1.0 if kind["cut_out"] else mask[:, 0]
     arm[:, 1] = mask[:, 1]
     arm[:, 2] = 0.0
-    arm[:, 3] = mask[:, 2] if kind["cut_out"] else 1.0
-    if kind["cut_out"]:
+    if kind["lets_light_through"]:
+        arm[:, 0] = 1.0
+        arm[:, 3] = mask[:, 2]
+
         # A leaf is told from a twig as Unreal's material does it (MF_GenerateBranchMask).
         is_leaf = np.clip(np.power(mask[:, 2], 5.0) * 25000.0, 0.0, 1.0)
         arm[:, 1] *= args.twig_roughness + (args.leaf_roughness - args.twig_roughness) * is_leaf
+    else:
+        arm[:, 0] = mask[:, 2] if kind["cut_out"] else mask[:, 0]
+        arm[:, 3] = 0.0 if kind["cut_out"] else 1.0
     files["arm"] = "textures/" + base + ("_arm.png" if kind["cut_out"] else "_arm.jpg")
     write_pixels(arm, size, os.path.join(args.output, files["arm"]), kind["cut_out"])
 
@@ -215,6 +223,10 @@ for material in gltf.get("materials", []):
         "metallicFactor": 0.0,
     }
     material["normalTexture"] = add_texture(files["normal"])
+    if not kind["lets_light_through"]:
+        # Bark and what sits on it have their occlusion in the arm picture's red, which glTF names
+        # as a picture of its own.
+        material["occlusionTexture"] = {"index": material["pbrMetallicRoughness"]["metallicRoughnessTexture"]["index"], "strength": 1.0}
     material["doubleSided"] = kind["cut_out"]
     if kind["cut_out"]:
         # Where Unreal cuts these materials (MA_Foliage, opacity mask clip value).

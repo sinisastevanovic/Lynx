@@ -114,6 +114,17 @@ build\bin\Debug\LynxSandboxGame.exe
   index of its material and the shader reads the material from the table. A mesh pass sets its push constants once,
   and a draw passes only where its instances start (`firstInstance`, read in shaders as `SV_VulkanInstanceID`).
   Textures picked through the table need `NonUniformResourceIndex`.
+- **Occlusion maps.** A material can keep, in the red channel of its metallic-roughness picture, how
+  deep every place sits in the surface's own cracks and grooves: baked from the shape the surface was
+  scanned or modelled with, far too fine for the depth buffer to show. `Material::Occlusion` says how
+  strongly it counts, zero for a picture that holds no such thing, which nothing can tell from the
+  picture. A glTF says so by naming the same picture as its occlusion picture (one of its own is not
+  read, there is no place for a further picture), and the material's panel has the number.
+  `shadedFragment` multiplies `LitSurface::openToSky` by it, so it dims the light of the sky like
+  ambient occlusion does, and never the sun. Terrain layers do not read theirs yet.
+  It is a number per material only because there is no material system: with one, a kind of material
+  says what each channel of each of its pictures holds, and this, the alpha of a painted plant's
+  picture and the roughness factors the tree converter works into a picture all go into it.
 - **Material overrides.** A mesh comes with a material per submesh, made from its file. A mesh component can name
   material assets (`.lxmat`) that take their place for that entity (`MeshComponent::Materials`, one per submesh, an
   empty reference keeps the mesh's own). So many entities share one mesh and its geometry and still look different.
@@ -307,7 +318,7 @@ build\bin\Debug\LynxSandboxGame.exe
   the finest real level of the FBX (LOD1: LOD0 is the stand-in next to the Nanite mesh), in metres
   with Y up, the vertex colours as `_WIND`, and the 8K textures made smaller and repacked, the
   opacity into the colour's alpha, the normal map's green turned around, roughness into green of an
-  "arm" picture and, for leaves, what passes through them into its alpha. Megascans packs opacity, roughness, translucency for leaves and occlusion, roughness,
+  "arm" picture, the bark's occlusion into its red and, for leaves, what passes through them into its alpha. Megascans packs opacity, roughness, translucency for leaves and occlusion, roughness,
   displacement for bark. The Alder benchmark (`Alders=<count>`) draws a stand of one black alder,
   203,000 triangles and 16 units tall. Its files are in no repository and on no server: whoever
   draws it has to own the tree and convert it into `samples/RenderBench/assets/Models/black_alder`.

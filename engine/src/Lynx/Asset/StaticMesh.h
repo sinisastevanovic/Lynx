@@ -135,6 +135,7 @@ namespace Lynx
             AlphaMode Mode = AlphaMode::Opaque;
             float AlphaCutoff = 0.5f;
             bool TwoSided = false;
+            float Occlusion = 0.0f;
 
             std::string AlbedoPath;
             std::string NormalPath;

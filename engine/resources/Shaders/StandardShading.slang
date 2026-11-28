@@ -714,6 +714,12 @@ public float4 shadedFragment<Kind : ISurfaceKind>(StandardConstants constants, S
     surface.roughness = roughness;
     surface.openToSky = openToSkyAt(constants.ambientOcclusionTexture, input.position.xy);
     surface.openToSun = openToSunAt(constants.sunContactTexture, input.position.xy);
+
+    // The grooves of the surface itself, too fine for the depth buffer to show, where the material
+    // has a picture of them: they keep out the sky's light like everything else that stands in its
+    // way, and never the sun, whose shadow is not theirs to cast.
+    if (material.occlusion > 0.0)
+        surface.openToSky *= lerp(1.0, metallicRoughness.r, material.occlusion);
     surface = kind.lit(surface, metallicRoughness);
     if (isLightingOnly)
         surface = inLightAlone(surface);

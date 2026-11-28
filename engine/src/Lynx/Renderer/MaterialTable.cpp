@@ -5,6 +5,7 @@
 #include "Lynx/Asset/Material.h"
 #include "Lynx/Asset/Texture.h"
 
+#include <algorithm>
 #include <cstring>
 #include <span>
 
@@ -79,6 +80,7 @@ namespace Lynx
         current.EmissiveTexture = slot.Textures.Emissive;
         current.Sampler = slot.Textures.Sampler;
         current.CutOutTexture = slot.Textures.CutOut;
+        current.Occlusion = material->MetallicRoughnessTexture.IsValid() ? std::clamp(material->Occlusion, 0.0f, 1.0f) : 0.0f;
 
         // The colours and factors are compared themselves, not by version: the editor changes them
         // directly while a slider is dragged, which gives the material no new version.
