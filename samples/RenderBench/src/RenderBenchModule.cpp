@@ -78,11 +78,13 @@ public:
         // ToneCurve=<number> picks the look of the finished picture, see ToneCurve.h.
         engine.GetRenderer().SetToneCurve(static_cast<ToneCurve>(std::clamp(static_cast<int>(settings.Parameter("ToneCurve", static_cast<double>(engine.GetRenderer().GetToneCurve()))), 0, static_cast<int>(ToneCurve::Count) - 1)));
 
+        // ContactShadowSmooth=0 leaves them as they are found, all or nothing for a pixel.
         // ContactShadows=0 leaves the sun's fine shadows out, ContactShadowsEverywhere=1 draws them
         // in a scene without grass too, ContactShadowSteps and ContactShadowReach set how they are found.
         SunContactSettings& contact = engine.GetRenderer().GetSunContactSettings();
         contact.Enabled = settings.Parameter("ContactShadows", contact.Enabled ? 1.0 : 0.0) > 0.0;
         contact.Everywhere = settings.Parameter("ContactShadowsEverywhere", contact.Everywhere ? 1.0 : 0.0) > 0.0;
+        contact.Smooths = settings.Parameter("ContactShadowSmooth", contact.Smooths ? 1.0 : 0.0) > 0.0;
         contact.Steps = static_cast<uint32_t>(std::clamp(settings.Parameter("ContactShadowSteps", static_cast<double>(contact.Steps)), 1.0, 64.0));
         contact.Reach = static_cast<float>(settings.Parameter("ContactShadowReach", contact.Reach));
         occlusion.Radius = static_cast<float>(settings.Parameter("AoRadius", occlusion.Radius));

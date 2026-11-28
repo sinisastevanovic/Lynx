@@ -398,7 +398,9 @@ namespace Lynx
         m_Graph->Add("GrassGrow", std::make_unique<GrassPass>(GrassPassStep::Grow));
         m_Graph->Add("GrassDepth", std::make_unique<GrassPass>(GrassPassStep::Depth));
         // The shadows too fine for the shadow maps, from the depth of everything that is solid.
-        m_Graph->Add("SunContact", std::make_unique<SunContactPass>());
+        const std::shared_ptr<SunContactPictures> sunContact = SunContactPass::MakePictures();
+        m_Graph->Add("SunContact", std::make_unique<SunContactPass>(SunContactStep::Find, sunContact));
+        m_Graph->Add("SunContactSmooth", std::make_unique<SunContactPass>(SunContactStep::Smooth, sunContact));
         m_Graph->Add("Sky", std::make_unique<SkyPass>());
         m_Graph->Add("Terrain", std::make_unique<TerrainPass>(TerrainPassKind::Colour));
         m_Graph->Add("Grass", std::make_unique<GrassPass>(GrassPassStep::Colour));

@@ -428,6 +428,12 @@ namespace Lynx
         // changed under 1 % of Sponza's pixels, which Sinisa could not see.
         bool Everywhere = false;
 
+        // Mixes what was found for a pixel with the pixels around it on the same surface. What is
+        // found is all or nothing, and over blades thinner than a pixel that flickers: with this,
+        // 17 % less of a meadow at rest flickers (28 November 2026), for 0.02 ms at 1080p. The
+        // shadows among the blades get softer for it, and the picture has a seventh less fine detail.
+        bool Smooths = true;
+
         // How far towards the sun something counts as standing in its way, in the scene's units:
         // about as far as a blade of grass is tall. And in how many steps that way is walked.
         float Reach = 0.4f;

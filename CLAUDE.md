@@ -454,6 +454,13 @@ build\bin\Debug\LynxSandboxGame.exe
   pixel's own surface, or everything the sun grazes is grainy. `lightOn` multiplies only where the
   factor is under one: a multiplication by one changed how the lit shaders round, in every scene.
   What is see-through takes itself as open.
+  What the ray finds is all or nothing for a pixel, and over blades thinner than a pixel, which lie
+  elsewhere in every frame's jitter, that flickers: a quarter of all that flickered in the Alderwood
+  at rest. So a second step ("SunContactSmooth", `SunContactSmooth.slang`, `SunContactSettings::Smooths`,
+  "Smoothed" in the panel, `ContactShadowSmooth=0` in a benchmark) mixes every pixel with the eight
+  around it that are within 2 % as far from the camera. It takes out 70 % of that flicker for 0.02 ms
+  at 1080p, and the shadows among the blades are softer for it: 5 to 7 % less fine detail in the
+  picture. The two steps share their pictures as the steps of ambient occlusion do.
 - **Fitted cascades.** The cascades are shared out over the stretch of the view that holds something, not over
   everything up to the shadow distance (`ShadowSettings::FitsToView`). `Passes/DepthRangePass` finds the nearest
   and farthest depth of the finished depth buffer with a compute shader, and the CPU reads them three frames later

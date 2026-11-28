@@ -25,6 +25,38 @@ namespace Lynx
             float Nearest;
             float Padding;
         };
+
+        // Has to match SmoothConstants in SunContactSmooth.slang.
+        struct SmoothPushData
+        {
+            glm::ivec2 Size;
+            uint32_t DepthTexture;
+            uint32_t FoundTexture;
+            uint32_t OutputTexture;
+            uint32_t Padding;
+        };
+    }
+
+    struct SunContactPictures
+    {
+        struct Picture
+        {
+            GpuTexture Texture;
+            TextureSlot Read;
+            TextureSlot Write;
+        };
+
+        // What was found, all or nothing, and the same smoothed, each as large as the scene's picture.
+        Picture Found;
+        Picture Smoothed;
+
+        // Set by the first step in a frame that looks for these shadows: the second then smooths them.
+        bool IsFound = false;
+    };
+
+    std::shared_ptr<SunContactPictures> SunContactPass::MakePictures()
+    {
+        return std::make_shared<SunContactPictures>();
     }
 
     struct SunContactPass::VulkanObjects
@@ -34,12 +66,6 @@ namespace Lynx
         vk::Device Device;
         vk::Pipeline Pipeline;
 
-        // The result, as large as the scene's picture, and its places in the tables of textures
-        // and of writable pictures.
-        GpuTexture Picture;
-        TextureSlot Read;
-        TextureSlot Write;
-
         // The renderer waits for the GPU before it destroys its passes, so nothing here is still in use.
         ~VulkanObjects()
         {
@@ -48,7 +74,11 @@ namespace Lynx
         }
     };
 
-    SunContactPass::SunContactPass() = default;
+    SunContactPass::SunContactPass(SunContactStep step, std::shared_ptr<SunContactPictures> pictures)
+        : m_Step(step), m_Pictures(std::move(pictures))
+    {
+    }
+
     SunContactPass::~SunContactPass() = default;
 
     void SunContactPass::Init(RenderContext& ctx)
@@ -58,7 +88,7 @@ namespace Lynx
         m_Vulkan->Shared = ctx.Shared;
         m_Vulkan->Device = ctx.Graphics->Device();
 
-        m_PipelineState.SetShader("Shaders/SunContact.slang");
+        m_PipelineState.SetShader(m_Step == SunContactStep::Find ? "Shaders/SunContact.slang" : "Shaders/SunContactSmooth.slang");
         m_PipelineState.Update([this](std::shared_ptr<Shader> shader) { CreatePipeline(*shader); });
     }
 
@@ -69,7 +99,10 @@ namespace Lynx
             return;
 
         // The pass and its shader are written together. If they stop agreeing, the pipeline that works is kept.
-        if (!m_Vulkan->Shared->Supports(*program, "SunContact.slang", sizeof(ContactPushData)))
+        const bool isSupported = m_Step == SunContactStep::Find
+            ? m_Vulkan->Shared->Supports(*program, "SunContact.slang", sizeof(ContactPushData))
+            : m_Vulkan->Shared->Supports(*program, "SunContactSmooth.slang", sizeof(SmoothPushData));
+        if (!isSupported)
             return;
 
         const vk::Pipeline pipeline = CreateComputePipeline(m_Vulkan->Device, *program, m_Vulkan->Shared->PipelineLayout());
@@ -85,58 +118,95 @@ namespace Lynx
     {
         m_PipelineState.Update([this](std::shared_ptr<Shader> shader) { CreatePipeline(*shader); });
 
+        VulkanObjects& vulkan = *m_Vulkan;
+        SunContactPictures& pictures = *m_Pictures;
+        if (m_Step == SunContactStep::Smooth)
+        {
+            if (!pictures.IsFound || !renderData.SunContactShadows.Smooths || !vulkan.Pipeline || !renderData.SceneDepth)
+                return false;
+
+            resources.Sample(renderData.SceneDepth);
+            resources.Sample(&pictures.Found.Texture);
+            resources.Write(&pictures.Smoothed.Texture);
+            resources.Computes = true;
+            return true;
+        }
+
         // A view of raw colours shows no light, and the ray is walked in a perspective.
+        pictures.IsFound = false;
         const SunContactSettings& settings = renderData.SunContactShadows;
         const bool isPerspective = renderData.Projection[2][3] != 0.0f;
         const bool isWanted = settings.Enabled && (settings.Everywhere || renderData.Terrain.Grass.ChunkCount > 0);
-        if (!isWanted || !isPerspective || !renderData.SceneDepth || !m_Vulkan->Pipeline || ShowsRawColours(renderData.Viewing.Mode))
+        if (!isWanted || !isPerspective || !renderData.SceneDepth || !vulkan.Pipeline || ShowsRawColours(renderData.Viewing.Mode))
             return false;
 
-        VulkanObjects& vulkan = *m_Vulkan;
         const GpuTextureDesc& depth = renderData.SceneDepth->Desc();
-        if (!vulkan.Picture || vulkan.Picture.Desc().Width != depth.Width || vulkan.Picture.Desc().Height != depth.Height)
+        const auto make = [&](SunContactPictures::Picture& picture, const char* name)
         {
             GpuTextureDesc desc;
             desc.Width = depth.Width;
             desc.Height = depth.Height;
             desc.Format = vk::Format::eR8Unorm;
             desc.Usage = vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled;
-            desc.Name = "SunContact";
+            desc.Name = name;
 
             // The places in the tables go before the picture they point at.
-            vulkan.Read = {};
-            vulkan.Write = {};
-            vulkan.Picture = GpuTexture(*vulkan.Context, desc);
-            vulkan.Read = TextureSlot(*vulkan.Shared, vulkan.Shared->AddTexture(vulkan.Picture.View()));
-            vulkan.Write = TextureSlot(*vulkan.Shared, vulkan.Shared->AddWritableTexture(vulkan.Picture.View()), TextureTable::Writable);
+            picture.Read = {};
+            picture.Write = {};
+            picture.Texture = GpuTexture(*vulkan.Context, desc);
+            picture.Read = TextureSlot(*vulkan.Shared, vulkan.Shared->AddTexture(picture.Texture.View()));
+            picture.Write = TextureSlot(*vulkan.Shared, vulkan.Shared->AddWritableTexture(picture.Texture.View()), TextureTable::Writable);
+        };
+        if (!pictures.Found.Texture || pictures.Found.Texture.Desc().Width != depth.Width || pictures.Found.Texture.Desc().Height != depth.Height)
+        {
+            make(pictures.Found, "SunContactFound");
+            make(pictures.Smoothed, "SunContact");
         }
 
         resources.Sample(renderData.SceneDepth);
-        resources.Write(&vulkan.Picture);
+        resources.Write(&pictures.Found.Texture);
         resources.Computes = true;
+        pictures.IsFound = true;
         return true;
     }
 
     void SunContactPass::Execute(vk::CommandBuffer commands, RenderData& renderData)
     {
         VulkanObjects& vulkan = *m_Vulkan;
-        const GpuTextureDesc& size = vulkan.Picture.Desc();
-        const SunContactSettings& settings = renderData.SunContactShadows;
-
-        ContactPushData push{};
-        push.FromScreen = glm::inverse(renderData.ClipViewProjection);
-        push.Size = { size.Width, size.Height };
-        push.DepthTexture = renderData.SceneDepthIndex;
-        push.OutputTexture = vulkan.Write.Index();
-        push.Reach = settings.Reach;
-        push.Steps = settings.Steps;
-        push.Nearest = settings.Nearest;
-
+        SunContactPictures& pictures = *m_Pictures;
+        const GpuTextureDesc& size = pictures.Found.Texture.Desc();
         commands.bindPipeline(vk::PipelineBindPoint::eCompute, vulkan.Pipeline);
-        vulkan.Shared->Push(commands, push);
-        commands.dispatch(GroupCountFor(size.Width, PixelsPerGroup), GroupCountFor(size.Height, PixelsPerGroup), 1);
 
-        renderData.SunContact = &vulkan.Picture;
-        renderData.SunContactIndex = vulkan.Read.Index();
+        if (m_Step == SunContactStep::Find)
+        {
+            const SunContactSettings& settings = renderData.SunContactShadows;
+            ContactPushData push{};
+            push.FromScreen = glm::inverse(renderData.ClipViewProjection);
+            push.Size = { size.Width, size.Height };
+            push.DepthTexture = renderData.SceneDepthIndex;
+            push.OutputTexture = pictures.Found.Write.Index();
+            push.Reach = settings.Reach;
+            push.Steps = settings.Steps;
+            push.Nearest = settings.Nearest;
+            vulkan.Shared->Push(commands, push);
+
+            // What the frame uses, unless the second step smooths it.
+            renderData.SunContact = &pictures.Found.Texture;
+            renderData.SunContactIndex = pictures.Found.Read.Index();
+        }
+        else
+        {
+            SmoothPushData push{};
+            push.Size = { size.Width, size.Height };
+            push.DepthTexture = renderData.SceneDepthIndex;
+            push.FoundTexture = pictures.Found.Read.Index();
+            push.OutputTexture = pictures.Smoothed.Write.Index();
+            vulkan.Shared->Push(commands, push);
+
+            renderData.SunContact = &pictures.Smoothed.Texture;
+            renderData.SunContactIndex = pictures.Smoothed.Read.Index();
+        }
+
+        commands.dispatch(GroupCountFor(size.Width, PixelsPerGroup), GroupCountFor(size.Height, PixelsPerGroup), 1);
     }
 }

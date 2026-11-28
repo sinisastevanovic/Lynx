@@ -100,6 +100,9 @@ namespace Lynx
                 ImGui::Checkbox("In scenes without grass too", &contact.Everywhere);
                 ImGui::SetItemTooltip("Grass has no other shadow. Everything else has the shadow maps, and gets these on top.");
 
+                ImGui::Checkbox("Smoothed", &contact.Smooths);
+                ImGui::SetItemTooltip("Mixes every pixel's shadow with those around it. Grass flickers less and its shadows are softer.");
+
                 ImGui::DragFloat("Reach##contact", &contact.Reach, 0.01f, 0.05f, 5.0f);
                 ImGui::SetItemTooltip("How far towards the sun something counts as standing in its way.");
 
