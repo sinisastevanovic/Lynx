@@ -277,8 +277,15 @@ build\bin\Debug\LynxSandboxGame.exe
   (`WindVertex` in `StaticMesh.h`, four bytes, in a buffer per submesh that an instance carries the
   address of, like the leaves': `Submesh::WindData`, `GpuInstance::WindData`). The first says how far
   a vertex goes along as the whole plant leans, the second how loosely it hangs: that one takes the
-  place of the guess for the branches' motion and scales how far a leaf rocks. The third is not read
-  and the fourth, how much light reaches the vertex inside the crown, not yet. Such a mesh is a plant
+  place of the guess for the branches' motion and scales how far a leaf rocks. The third is not read.
+  The fourth is how much light reaches the vertex inside the crown, and it lifts the colour of the
+  leaves at the crown's rim (`paintedCrownLight`, `outerLeafLift` in `StandardShading.slang`, after
+  the "light influence" of Megascans' material: a leaf there is up to four times as light, which
+  is most of what makes such a tree look rich, and shows in the unlit view too). Such a plant also
+  keeps how much light passes through it in the alpha of its "arm" picture: a leaf lets light
+  through, the twig on the same picture does not, and that tells the two apart for the lift. Only
+  for painted plants: what that alpha holds in any other model nobody knows, and Sponza's plants
+  hold something there. Such a mesh is a plant
   without any guessing (`SwayOf`). `leafPlace` reads the two numbers into `LeafPlace::painted`,
   negative for a plant without, and `windOn` is otherwise the same. These are the vertex colours of
   a tree made for Unreal Engine, whose "simple wind" reads red and green in the same two roles.
@@ -289,7 +296,7 @@ build\bin\Debug\LynxSandboxGame.exe
   the finest real level of the FBX (LOD1: LOD0 is the stand-in next to the Nanite mesh), in metres
   with Y up, the vertex colours as `_WIND`, and the 8K textures made smaller and repacked, the
   opacity into the colour's alpha, the normal map's green turned around, roughness into green of an
-  "arm" picture. Megascans packs opacity, roughness, translucency for leaves and occlusion, roughness,
+  "arm" picture and, for leaves, what passes through them into its alpha. Megascans packs opacity, roughness, translucency for leaves and occlusion, roughness,
   displacement for bark. The Alder benchmark (`Alders=<count>`) draws a stand of one black alder,
   203,000 triangles and 16 units tall. Its files are in no repository and on no server: whoever
   draws it has to own the tree and convert it into `samples/RenderBench/assets/Models/black_alder`.

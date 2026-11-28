@@ -368,6 +368,15 @@ public float3 windOn(MeshInstance instance, float4x4 model, LeafPlace place, flo
     return root + bent + leafArm;
 }
 
+// How much of the light reaches a vertex of a plant inside its crown, as whoever made the model
+// painted it: from 0 deep inside to 1 at the crown's rim. Negative for a plant that says nothing.
+public float paintedCrownLight(MeshInstance instance, uint vertexIndex)
+{
+    if (instance.wind == nullptr)
+        return -1.0;
+    return float(instance.wind[int(vertexIndex) - instance.vertexOffset].packed >> 24) / 255.0;
+}
+
 // Where a vertex is in the world, in this frame's wind.
 public float3 meshWorld(MeshInstance instance, float4x4 model, LeafPlace place)
 {

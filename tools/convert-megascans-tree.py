@@ -16,7 +16,8 @@
 # - The textures are 8K. They are made smaller, and repacked the way glTF and the engine read them:
 #     colour:  the albedo, with the opacity as its alpha where the material is cut out
 #     normal:  green turned around, from DirectX's convention to OpenGL's
-#     arm:     occlusion in red (white where there is none), roughness in green, no metal in blue
+#     arm:     occlusion in red (white where there is none), roughness in green, no metal in blue,
+#              and for leaves, in the alpha, how much light passes through
 #   Megascans packs its masks as opacity, roughness, translucency for leaves and as occlusion,
 #   roughness, displacement for bark.
 # - The second texture coordinates stay: they say which branch a vertex belongs to, for Unreal's
@@ -98,12 +99,15 @@ def convert_textures(kind):
     files["colour"] = "textures/" + base + ("_colour.png" if kind["cut_out"] else "_colour.jpg")
     write_pixels(colour, size, os.path.join(args.output, files["colour"]), kind["cut_out"])
 
+    # For what is cut out, the mask's third channel says how much light passes through: all of it
+    # nowhere, most through a leaf, none through the twig it hangs on. It goes into the alpha.
     arm = np.ones_like(mask)
     arm[:, 0] = 1.0 if kind["cut_out"] else mask[:, 0]
     arm[:, 1] = mask[:, 1]
     arm[:, 2] = 0.0
-    files["arm"] = "textures/" + base + "_arm.jpg"
-    write_pixels(arm, size, os.path.join(args.output, files["arm"]), False)
+    arm[:, 3] = mask[:, 2] if kind["cut_out"] else 1.0
+    files["arm"] = "textures/" + base + ("_arm.png" if kind["cut_out"] else "_arm.jpg")
+    write_pixels(arm, size, os.path.join(args.output, files["arm"]), kind["cut_out"])
 
     normal = read_pixels(find_texture(kind["folder"], kind["stem"], "Normal"), size)
     normal[:, 1] = 1.0 - normal[:, 1]

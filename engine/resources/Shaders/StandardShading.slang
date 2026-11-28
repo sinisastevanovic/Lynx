@@ -76,6 +76,10 @@ public struct FoliageVaryings
 {
     public StandardVaryings standard;
     public nointerpolation float4 crown : CROWN;
+
+    // How much light reaches the place inside the crown, where the model says so, see
+    // paintedCrownLight. Negative where it does not.
+    public float crownLight : CROWNLIGHT;
 };
 
 public StandardVaryings standardVertex(StandardConstants constants, StandardVertex input, uint instanceIndex, uint vertexIndex)
@@ -119,6 +123,7 @@ public FoliageVaryings foliageVertex(StandardConstants constants, StandardVertex
     float4x4 model = meshModel(constants.transforms, entry);
     float scale = length(meshDirection(model, float3(1.0, 0.0, 0.0)));
     output.crown = float4(mul(model, float4(instance.boundingSphere.xyz, 1.0)).xyz, instance.boundingSphere.w * scale);
+    output.crownLight = paintedCrownLight(instance, vertexIndex);
     return output;
 }
 
@@ -671,10 +676,15 @@ public float2 standardMotion(StandardVaryings input)
     return screenMotion(input.clip, input.previousClip);
 }
 
+// How far the colour of a leaf at the rim of a crown is lifted towards its lightest: Megascans'
+// own number for it ("LightInfluence BaseColor Strength").
+static const float outerLeafLift = 3.0;
+
 // isFrontFace is false for a pixel of a triangle that is seen from behind, which only a two-sided
 // material lets through. crown is the sphere around the crown for a pixel of foliage, and has a radius
 // of zero for every other: given as a constant, what only foliage needs is not compiled in at all.
-float4 shadedFragment(StandardConstants constants, StandardVaryings input, bool isFrontFace, float4 crown)
+// crownLight is how much light reaches the place inside the crown, where the model says so.
+float4 shadedFragment(StandardConstants constants, StandardVaryings input, bool isFrontFace, float4 crown, float crownLight)
 {
     StandardMaterial material = constants.materials[input.material];
 
@@ -716,6 +726,19 @@ float4 shadedFragment(StandardConstants constants, StandardVaryings input, bool 
     float4 albedoSample = sampleMaterialTexture(material.albedoTexture, material.materialSampler, steadyUv(input.uv));
     float3 albedo = albedoSample.rgb * material.albedoColor.rgb;
 
+    // The leaves at the rim of a crown are lighter than those inside, where a model says which are
+    // which: the colour itself, as Megascans' trees have it in Unreal Engine (their "light
+    // influence"). Only leaves, told from the twigs on the same picture by what passes through
+    // them, see below. That is read a second time further down, where every surface reads it:
+    // read once up here for all, the last digits of every other surface's light came out differently.
+    if (crown.w > 0.0 && crownLight > 0.0)
+    {
+        float passesThrough = sampleMaterialTexture(material.metallicRoughnessTexture, material.materialSampler, input.uv).a;
+        float isLeaf = saturate(pow(passesThrough, 5.0) * 25000.0);
+        float3 lightest = float3(albedo.r < 0.5 ? 2.0 * albedo.r : 1.0, albedo.g < 0.5 ? 2.0 * albedo.g : 1.0, albedo.b < 0.5 ? 2.0 * albedo.b : 1.0);
+        albedo += (outerLeafLift * crownLight * isLeaf) * (lightest - albedo);
+    }
+
     LitSurface surface = solidSurface(normal);
     surface.position = input.worldPosition;
     surface.faceNormal = faceNormal;
@@ -744,7 +767,16 @@ float4 shadedFragment(StandardConstants constants, StandardVaryings input, bool 
     surface.openToSky = openToSkyAt(constants.ambientOcclusionTexture, input.position.xy);
     surface.openToSun = openToSunAt(constants.sunContactTexture, input.position.xy);
     if (crown.w > 0.0)
+    {
         surface = foliageSurface(surface, crown);
+
+        // A plant that says how its crown is lit also keeps, in the alpha next to its roughness,
+        // how much light passes through it at a place: a leaf lets light through, the twig it
+        // hangs on does not. Only such a plant: what the alpha of that picture holds in any
+        // other model nobody knows, and Sponza's plants hold something there.
+        if (crownLight >= 0.0)
+            surface.lightThrough *= metallicRoughness.a;
+    }
     if (isLightingOnly)
         surface = inLightAlone(surface);
     float3 light = lightOn(surface, input.position.xy);
@@ -757,10 +789,10 @@ float4 shadedFragment(StandardConstants constants, StandardVaryings input, bool 
 
 public float4 standardFragment(StandardConstants constants, StandardVaryings input, bool isFrontFace)
 {
-    return shadedFragment(constants, input, isFrontFace, float4(0.0, 0.0, 0.0, 0.0));
+    return shadedFragment(constants, input, isFrontFace, float4(0.0, 0.0, 0.0, 0.0), -1.0);
 }
 
 public float4 foliageFragment(StandardConstants constants, FoliageVaryings input, bool isFrontFace)
 {
-    return shadedFragment(constants, input.standard, isFrontFace, input.crown);
+    return shadedFragment(constants, input.standard, isFrontFace, input.crown, input.crownLight);
 }
