@@ -39,6 +39,12 @@ parser.add_argument("--lod", default="LOD1")
 parser.add_argument("--leaf-size", type=int, default=4096)
 parser.add_argument("--bark-size", type=int, default=2048)
 parser.add_argument("--season", default="Summer")
+
+# How smooth leaves and twigs are, as factors on the roughness in the mask. They are numbers of the
+# tree's material in Unreal ("Roughness Strength Leaves" and "Roughness Strength Branches" of its
+# material instance), not of the texture, so they are worked into the picture here.
+parser.add_argument("--leaf-roughness", type=float, default=0.3)
+parser.add_argument("--twig-roughness", type=float, default=0.9)
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
 
 os.makedirs(os.path.join(args.output, "textures"), exist_ok=True)
@@ -106,6 +112,10 @@ def convert_textures(kind):
     arm[:, 1] = mask[:, 1]
     arm[:, 2] = 0.0
     arm[:, 3] = mask[:, 2] if kind["cut_out"] else 1.0
+    if kind["cut_out"]:
+        # A leaf is told from a twig as Unreal's material does it (MF_GenerateBranchMask).
+        is_leaf = np.clip(np.power(mask[:, 2], 5.0) * 25000.0, 0.0, 1.0)
+        arm[:, 1] *= args.twig_roughness + (args.leaf_roughness - args.twig_roughness) * is_leaf
     files["arm"] = "textures/" + base + ("_arm.png" if kind["cut_out"] else "_arm.jpg")
     write_pixels(arm, size, os.path.join(args.output, files["arm"]), kind["cut_out"])
 

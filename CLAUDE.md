@@ -285,7 +285,13 @@ build\bin\Debug\LynxSandboxGame.exe
   keeps how much light passes through it in the alpha of its "arm" picture: a leaf lets light
   through, the twig on the same picture does not, and that tells the two apart for the lift. Only
   for painted plants: what that alpha holds in any other model nobody knows, and Sponza's plants
-  hold something there. Such a mesh is a plant
+  hold something there. A painted plant is also taken to have leaves of real geometry: from close
+  by (`leafCloseUp`, by what a pixel covers of the leaf, all of it under 2 mm and none of it over
+  2 cm) a leaf is lit nearly as it faces (`crownNormalShareCloseUp`) and is as smooth as its
+  picture says, where foliage is otherwise never smoother than 0.5. The converter works the
+  roughness factors of the tree's material in Unreal into the picture, 0.3 for leaves and 0.9 for
+  twigs. Dimming what a leaf mirrors of the sky inside the crown was tried and taken out: it did
+  little, and the branch for it changed the last digits of every surface in Sponza. Such a mesh is a plant
   without any guessing (`SwayOf`). `leafPlace` reads the two numbers into `LeafPlace::painted`,
   negative for a plant without, and `windOn` is otherwise the same. These are the vertex colours of
   a tree made for Unreal Engine, whose "simple wind" reads red and green in the same two roles.

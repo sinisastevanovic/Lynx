@@ -424,6 +424,9 @@ public LitSurface solidSurface(float3 normal)
 // it is a shape with a bright and a dark side, which is what a tree looks like from a few steps away.
 static const float crownNormalShare = 0.6;
 
+// The same for a leaf of real geometry seen from close by, which has a shape of its own to show.
+static const float crownNormalShareCloseUp = 0.15;
+
 // How much of the sky's light reaches the middle of a crown. It rises to all of it at the crown's edge.
 static const float leastOpenInCrown = 0.35;
 
@@ -443,18 +446,39 @@ public float3 lightThroughOf(float3 albedo)
 // Makes a surface one of foliage: leaves and needles, which light passes through and which are lit as
 // part of a crown. crown is the sphere around the crown in the world, the centre in xyz and the radius
 // in w. The surface's position, normal, albedo and roughness have to be set.
-public LitSurface foliageSurface(LitSurface surface, float4 crown)
+//
+// closeUp is how near the eye is to a leaf that is real geometry, from 0 to 1, see leafCloseUp: there
+// the leaf is lit as it faces and shines as smoothly as its picture says. Zero for flat cards, and
+// from where a leaf is a few pixels wide, which are lit as part of the crown as described above.
+public LitSurface foliageSurface(LitSurface surface, float4 crown, float closeUp)
 {
     float3 fromCentre = surface.position - crown.xyz;
     float fromCentreLength = length(fromCentre);
     float3 crownNormal = fromCentre / max(fromCentreLength, 0.0001);
 
-    surface.diffuseNormal = normalize(lerp(surface.normal, crownNormal, crownNormalShare));
+    float normalShare = crownNormalShare;
+    float leastRoughness = leastFoliageRoughness;
+    if (closeUp > 0.0)
+    {
+        normalShare = lerp(crownNormalShare, crownNormalShareCloseUp, closeUp);
+        leastRoughness = leastFoliageRoughness * (1.0 - closeUp);
+    }
+
+    surface.diffuseNormal = normalize(lerp(surface.normal, crownNormal, normalShare));
     surface.openInCrown = lerp(leastOpenInCrown, 1.0, saturate(fromCentreLength / max(crown.w, 0.0001)));
 
     surface.lightThrough = lightThroughOf(surface.albedo);
-    surface.roughness = max(surface.roughness, leastFoliageRoughness);
+    surface.roughness = max(surface.roughness, leastRoughness);
     return surface;
+}
+
+// How near the eye is to a leaf, from 1 where a pixel covers a few millimetres of it to 0 where it
+// covers a few centimetres: by what a pixel covers of the surface, so that it holds for any lens and
+// picture size. worldPosition is the place of the pixel's surface. Only for use in a fragment shader.
+public float leafCloseUp(float3 worldPosition)
+{
+    float coveredByAPixel = max(length(ddx(worldPosition)), length(ddy(worldPosition)));
+    return 1.0 - smoothstep(0.002, 0.02, coveredByAPixel);
 }
 
 // The light of the sun that comes through a leaf from behind, as a share of the sun's light, after
@@ -688,6 +712,10 @@ float4 shadedFragment(StandardConstants constants, StandardVaryings input, bool 
 {
     StandardMaterial material = constants.materials[input.material];
 
+    // Worked out here, before anything is decided per pixel: how fast a place changes from pixel to
+    // pixel is only known where all pixels take the same way through the shader.
+    float closeUp = leafCloseUp(input.worldPosition);
+
     // The normal map tilts the surface's normal. It is stored relative to the surface, so it is
     // brought into the world with the surface's own three directions.
     float3 normal = normalize(input.normal);
@@ -768,7 +796,9 @@ float4 shadedFragment(StandardConstants constants, StandardVaryings input, bool 
     surface.openToSun = openToSunAt(constants.sunContactTexture, input.position.xy);
     if (crown.w > 0.0)
     {
-        surface = foliageSurface(surface, crown);
+        // Only a plant that says how its crown is lit is taken to have leaves of real geometry:
+        // the cards of the others flicker when each is lit as it faces.
+        surface = foliageSurface(surface, crown, crownLight >= 0.0 ? closeUp : 0.0);
 
         // A plant that says how its crown is lit also keeps, in the alpha next to its roughness,
         // how much light passes through it at a place: a leaf lets light through, the twig it
