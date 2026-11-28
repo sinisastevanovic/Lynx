@@ -45,6 +45,11 @@ parser.add_argument("--season", default="Summer")
 # material instance), not of the texture, so they are worked into the picture here.
 parser.add_argument("--leaf-roughness", type=float, default=0.3)
 parser.add_argument("--twig-roughness", type=float, default=0.9)
+
+# How bright the moss and stubs that sit on the bark are, as a factor on their colour after their
+# own occlusion has darkened it (see decoration_colour). One is what the numbers of Unreal's material
+# make of them, which leaves them 1.6 times as light as the black alder's trunk: 0.6 brings them to it.
+parser.add_argument("--decoration-brightness", type=float, default=0.6)
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
 
 os.makedirs(os.path.join(args.output, "textures"), exist_ok=True)
@@ -92,6 +97,26 @@ def write_pixels(pixels, size, path, has_alpha):
     bpy.data.images.remove(image)
 
 
+def to_light(stored):
+    return np.where(stored <= 0.04045, stored / 12.92, np.power((stored + 0.055) / 1.055, 2.4))
+
+
+def to_stored(light):
+    light = np.clip(light, 0.0, 1.0)
+    return np.where(light <= 0.0031308, light * 12.92, 1.055 * np.power(light, 1.0 / 2.4) - 0.055)
+
+
+# The colour of the moss and stubs that sit on the bark. Their albedo picture alone is much lighter
+# than the bark they sit on, and they stand out as pale patches. The tree's material in Unreal
+# multiplies it by 1.35 times their occlusion (MF_BarkDetailer, handed the occlusion twice, at
+# their "Bark Detail Amount" of one), which darkens them where they lie deep. The engine has no
+# material that could, so it is worked into the picture, as light and not as the stored numbers.
+# The bark itself is left as it is: darkened the same way, it only moved away from them again.
+def decoration_colour(albedo, occlusion):
+    light = to_light(albedo[:, :3]) * (1.35 * occlusion * args.decoration_brightness)[:, None]
+    return to_stored(light)
+
+
 def convert_textures(kind):
     size = kind["size"]
     base = args.name + "_" + kind["key"]
@@ -101,7 +126,13 @@ def convert_textures(kind):
     mask = read_pixels(find_texture(kind["folder"], kind["stem"], "Mask"), size)
 
     colour = albedo.copy()
+    if kind["key"] == "decoration":
+        colour[:, :3] = decoration_colour(albedo, mask[:, 2])
     colour[:, 3] = mask[:, 0] if kind["cut_out"] else 1.0
+
+    # Only where the picture shows: what is cut out has any colour.
+    shown = colour[:, 3] > 0.3333
+    print(f"CONVERT colour of {kind['key']}, as light where it shows: {to_light(albedo[shown, :3]).mean():.3f} in the albedo, {to_light(colour[shown, :3]).mean():.3f} written")
     files["colour"] = "textures/" + base + ("_colour.png" if kind["cut_out"] else "_colour.jpg")
     write_pixels(colour, size, os.path.join(args.output, files["colour"]), kind["cut_out"])
 

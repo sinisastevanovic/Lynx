@@ -318,7 +318,7 @@ build\bin\Debug\LynxSandboxGame.exe
   the finest real level of the FBX (LOD1: LOD0 is the stand-in next to the Nanite mesh), in metres
   with Y up, the vertex colours as `_WIND`, and the 8K textures made smaller and repacked, the
   opacity into the colour's alpha, the normal map's green turned around, roughness into green of an
-  "arm" picture, the bark's occlusion into its red and, for leaves, what passes through them into its alpha. Megascans packs opacity, roughness, translucency for leaves and occlusion, roughness,
+  "arm" picture, the bark's occlusion into its red and, for leaves, what passes through them into its alpha. The moss and stubs that sit on the bark are darkened to the trunk's brightness (`decoration_colour`, `--decoration-brightness`): their albedo is twice as light as the trunk's, and they stood out as pale patches. Darkening the bark itself as Unreal's material does (`MF_BarkDetailer`) was tried and taken back: it only moved the bark away from them again. Unreal also dithers bark away where trunk and branches overlap, by the vertex colours' alpha, and the edges of what sits on the bark: that is not done, so those seams show. Megascans packs opacity, roughness, translucency for leaves and occlusion, roughness,
   displacement for bark. The Alder benchmark (`Alders=<count>`) draws a stand of one black alder,
   203,000 triangles and 16 units tall. Its files are in no repository and on no server: whoever
   draws it has to own the tree and convert it into `samples/RenderBench/assets/Models/black_alder`.
