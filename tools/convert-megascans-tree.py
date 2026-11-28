@@ -1,11 +1,14 @@
-# Turns a Megascans tree, exported from Unreal Engine as an FBX with its textures, into a glTF the
-# engine loads. Run by Blender, without its window:
+# Turns the trees of a Megascans pack, exported from Unreal Engine as FBX files with their textures,
+# into glTFs the engine loads. Run by Blender, without its window:
 #
 #   blender --background --factory-startup --python tools/convert-megascans-tree.py -- \
-#       --fbx <SM_BlackAlder_Field_01.FBX> --textures <.../Game/BlackAlder/Textures> \
-#       --output <folder> --name black_alder_field_01
+#       --fbx <folder of SM_BlackAlder_*.FBX, or one of them> --textures <.../Game/BlackAlder/Textures> \
+#       --output <folder> --name black_alder
 #
 # What it does, and why:
+# - The trees of a pack, old and young, are made of the same few materials. Their textures are
+#   converted once, under the pack's name, and every tree's glTF names those. A tree is named after
+#   its file: SM_BlackAlder_Forest_03.FBX becomes black_alder_forest_03.gltf.
 # - The FBX holds every level of detail Unreal has. LOD0 is the coarse stand-in Unreal keeps next to
 #   its Nanite mesh, LOD1 the finest real one: that one is taken, and the engine makes its own levels.
 # - Unreal works in centimetres with Z up. The mesh comes out in metres with Y up, standing on its origin.
@@ -25,16 +28,17 @@
 import argparse
 import json
 import os
+import re
 import sys
 
 import bpy
 import numpy as np
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--fbx", required=True)
+parser.add_argument("--fbx", required=True, help="An FBX file, or a folder of them")
 parser.add_argument("--textures", required=True)
 parser.add_argument("--output", required=True)
-parser.add_argument("--name", required=True)
+parser.add_argument("--name", required=True, help="The pack's name, which its textures are called by")
 parser.add_argument("--lod", default="LOD1")
 parser.add_argument("--leaf-size", type=int, default=4096)
 parser.add_argument("--bark-size", type=int, default=2048)
@@ -66,8 +70,9 @@ def material_kind(slot_name):
     if "tileable" in lowered:
         return {"folder": "Tileable", "stem": "Tileable", "cut_out": False, "lets_light_through": False, "size": args.bark_size, "key": "branches"}
     if "trunk" in lowered:
+        # A pack has a bark or two for its thick trunks.
         number = lowered.split("trunk_")[-1][:2] if "trunk_" in lowered else "01"
-        return {"folder": "Trunk/Trunk_" + number, "stem": "Trunk_" + number, "cut_out": False, "lets_light_through": False, "size": args.bark_size, "key": "trunk"}
+        return {"folder": "Trunk/Trunk_" + number, "stem": "Trunk_" + number, "cut_out": False, "lets_light_through": False, "size": args.bark_size, "key": "trunk_" + number}
     return None
 
 
@@ -166,106 +171,126 @@ def convert_textures(kind):
     return files
 
 
-# The mesh.
-bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.fbx(filepath=args.fbx)
-tree = next((o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith("_" + args.lod)), None)
-if tree is None:
-    raise SystemExit("No mesh ending in _" + args.lod + " in " + args.fbx)
-
-bpy.ops.object.select_all(action="DESELECT")
-tree.select_set(True)
-bpy.context.view_layer.objects.active = tree
-bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
-bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-for other in [o for o in bpy.data.objects if o is not tree]:
-    bpy.data.objects.remove(other)
-
-mesh = tree.data
-if mesh.color_attributes:
-    source = mesh.color_attributes[0]
-    count = len(source.data)
-    raw = np.empty(count * 4, dtype=np.float32)
-    source.data.foreach_get("color_srgb" if source.data_type == "BYTE_COLOR" else "color", raw)
-    source_domain = source.domain
-    mesh.color_attributes.remove(source)
-    plain = mesh.color_attributes.new("Col", "FLOAT_COLOR", source_domain)
-    plain.data.foreach_set("color", raw)
-    mesh.color_attributes.active_color = plain
-    mesh.color_attributes.render_color_index = 0
-    raw = raw.reshape(-1, 4)
-    print("CONVERT vertex colours, as stored: " + ", ".join(f"{n} {raw[:, i].min():.2f} to {raw[:, i].max():.2f} (mean {raw[:, i].mean():.2f})" for i, n in enumerate("RGBA")))
-
-for layer in [u for u in mesh.uv_layers if "lightmap" in u.name.lower()]:
-    mesh.uv_layers.remove(layer)
-
-size = tree.dimensions
-print(f"CONVERT {tree.name}: {len(mesh.polygons)} polygons, {size.x:.2f} by {size.y:.2f} by {size.z:.2f} units, Z up before the export")
-
-slots = [slot.material.name for slot in tree.material_slots]
-gltf_path = os.path.join(args.output, args.name + ".gltf")
-bpy.ops.export_scene.gltf(filepath=gltf_path, export_format="GLTF_SEPARATE", use_selection=True, export_yup=True,
-    export_materials="PLACEHOLDER", export_vertex_color="ACTIVE", export_all_vertex_colors=True,
-    export_normals=True, export_tangents=False, export_texcoords=True, export_apply=True, export_animations=False)
-
-# The materials, written by hand: the exporter knows none of the textures.
-with open(gltf_path, encoding="utf-8") as file:
-    gltf = json.load(file)
-
-# Asked for placeholders, the exporter cuts the mesh up by material slot, in the slots' order, and
-# writes no materials at all. So the submeshes get theirs here, by that order.
-primitives = gltf["meshes"][0]["primitives"]
-if len(primitives) != len(slots):
-    raise SystemExit(f"The mesh has {len(slots)} material slots and came out as {len(primitives)} submeshes: one of them has no triangles.")
-gltf["materials"] = [{"name": name} for name in slots]
-for index, primitive in enumerate(primitives):
-    primitive["material"] = index
-
-    # They are no colours. Under a name of its own, nothing takes them for colours, and the engine
-    # knows what they are without having to be told (WindVertex in StaticMesh.h).
-    if "COLOR_0" in primitive["attributes"]:
-        primitive["attributes"]["_WIND"] = primitive["attributes"].pop("COLOR_0")
-
-gltf["samplers"] = [{"magFilter": 9729, "minFilter": 9987}]
-gltf["images"] = []
-gltf["textures"] = []
+# SM_BlackAlder_Forest_03.FBX is black_alder_forest_03.
+def tree_name(fbx_path):
+    stem = os.path.splitext(os.path.basename(fbx_path))[0]
+    stem = stem[3:] if stem.upper().startswith("SM_") else stem
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", stem).lower()
 
 
-def add_texture(uri):
-    gltf["images"].append({"uri": uri, "mimeType": "image/png" if uri.endswith(".png") else "image/jpeg"})
-    gltf["textures"].append({"sampler": 0, "source": len(gltf["images"]) - 1})
-    return {"index": len(gltf["textures"]) - 1}
-
-
+# The textures of the materials converted so far, by their kind's key: shared by every tree.
 converted = {}
-for material in gltf.get("materials", []):
-    kind = material_kind(material["name"])
-    if kind is None:
-        print("CONVERT no textures known for material " + material["name"])
-        continue
-    if kind["key"] not in converted:
-        print("CONVERT textures of " + kind["key"] + " at " + str(kind["size"]))
-        converted[kind["key"]] = convert_textures(kind)
-    files = converted[kind["key"]]
-    material["name"] = args.name + "_" + kind["key"]
-    material["pbrMetallicRoughness"] = {
-        "baseColorTexture": add_texture(files["colour"]),
-        "metallicRoughnessTexture": add_texture(files["arm"]),
-        "metallicFactor": 0.0,
-    }
-    material["normalTexture"] = add_texture(files["normal"])
-    if not kind["lets_light_through"]:
-        # Bark and what sits on it have their occlusion in the arm picture's red, which glTF names
-        # as a picture of its own.
-        material["occlusionTexture"] = {"index": material["pbrMetallicRoughness"]["metallicRoughnessTexture"]["index"], "strength": 1.0}
-    material["doubleSided"] = kind["cut_out"]
-    if kind["cut_out"]:
-        # Where Unreal cuts these materials (MA_Foliage, opacity mask clip value).
-        material["alphaMode"] = "MASK"
-        material["alphaCutoff"] = 0.3333
 
-with open(gltf_path, "w", encoding="utf-8") as file:
-    json.dump(gltf, file, indent=1)
 
-attributes = gltf["meshes"][0]["primitives"][0]["attributes"]
-print("CONVERT wrote " + gltf_path + " with " + str(len(gltf["meshes"][0]["primitives"])) + " submeshes, attributes " + ", ".join(sorted(attributes)))
+def convert_tree(fbx_path):
+    name = tree_name(fbx_path)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.fbx(filepath=fbx_path)
+    tree = next((o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith("_" + args.lod)), None)
+    if tree is None:
+        raise SystemExit("No mesh ending in _" + args.lod + " in " + fbx_path)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    tree.select_set(True)
+    bpy.context.view_layer.objects.active = tree
+    bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    for other in [o for o in bpy.data.objects if o is not tree]:
+        bpy.data.objects.remove(other)
+
+    mesh = tree.data
+    if mesh.color_attributes:
+        source = mesh.color_attributes[0]
+        count = len(source.data)
+        raw = np.empty(count * 4, dtype=np.float32)
+        source.data.foreach_get("color_srgb" if source.data_type == "BYTE_COLOR" else "color", raw)
+        source_domain = source.domain
+        mesh.color_attributes.remove(source)
+        plain = mesh.color_attributes.new("Col", "FLOAT_COLOR", source_domain)
+        plain.data.foreach_set("color", raw)
+        mesh.color_attributes.active_color = plain
+        mesh.color_attributes.render_color_index = 0
+        raw = raw.reshape(-1, 4)
+        print("CONVERT vertex colours, as stored: " + ", ".join(f"{n} {raw[:, i].min():.2f} to {raw[:, i].max():.2f} (mean {raw[:, i].mean():.2f})" for i, n in enumerate("RGBA")))
+
+    for layer in [u for u in mesh.uv_layers if "lightmap" in u.name.lower()]:
+        mesh.uv_layers.remove(layer)
+
+    size = tree.dimensions
+    print(f"CONVERT {tree.name}: {len(mesh.polygons)} polygons, {size.x:.2f} by {size.y:.2f} by {size.z:.2f} units, Z up before the export")
+
+    slots = [slot.material.name for slot in tree.material_slots]
+    gltf_path = os.path.join(args.output, name + ".gltf")
+    bpy.ops.export_scene.gltf(filepath=gltf_path, export_format="GLTF_SEPARATE", use_selection=True, export_yup=True,
+        export_materials="PLACEHOLDER", export_vertex_color="ACTIVE", export_all_vertex_colors=True,
+        export_normals=True, export_tangents=False, export_texcoords=True, export_apply=True, export_animations=False)
+
+    # The materials, written by hand: the exporter knows none of the textures.
+    with open(gltf_path, encoding="utf-8") as file:
+        gltf = json.load(file)
+
+    # Asked for placeholders, the exporter cuts the mesh up by material slot, in the slots' order, and
+    # writes no materials at all. So the submeshes get theirs here, by that order.
+    primitives = gltf["meshes"][0]["primitives"]
+    if len(primitives) != len(slots):
+        raise SystemExit(f"{name} has {len(slots)} material slots and came out as {len(primitives)} submeshes: one of them has no triangles.")
+    gltf["materials"] = [{"name": slot} for slot in slots]
+    for index, primitive in enumerate(primitives):
+        primitive["material"] = index
+
+        # They are no colours. Under a name of its own, nothing takes them for colours, and the engine
+        # knows what they are without having to be told (WindVertex in StaticMesh.h).
+        if "COLOR_0" in primitive["attributes"]:
+            primitive["attributes"]["_WIND"] = primitive["attributes"].pop("COLOR_0")
+
+    gltf["samplers"] = [{"magFilter": 9729, "minFilter": 9987}]
+    gltf["images"] = []
+    gltf["textures"] = []
+
+    def add_texture(uri):
+        gltf["images"].append({"uri": uri, "mimeType": "image/png" if uri.endswith(".png") else "image/jpeg"})
+        gltf["textures"].append({"sampler": 0, "source": len(gltf["images"]) - 1})
+        return {"index": len(gltf["textures"]) - 1}
+
+    for material in gltf["materials"]:
+        kind = material_kind(material["name"])
+        if kind is None:
+            print("CONVERT no textures known for material " + material["name"])
+            continue
+        if kind["key"] not in converted:
+            print("CONVERT textures of " + kind["key"] + " at " + str(kind["size"]))
+            converted[kind["key"]] = convert_textures(kind)
+        files = converted[kind["key"]]
+
+        # The same name in every tree: it is the same material.
+        material["name"] = args.name + "_" + kind["key"]
+        material["pbrMetallicRoughness"] = {
+            "baseColorTexture": add_texture(files["colour"]),
+            "metallicRoughnessTexture": add_texture(files["arm"]),
+            "metallicFactor": 0.0,
+        }
+        material["normalTexture"] = add_texture(files["normal"])
+        if not kind["lets_light_through"]:
+            # Bark and what sits on it have their occlusion in the arm picture's red, which glTF names
+            # as a picture of its own.
+            material["occlusionTexture"] = {"index": material["pbrMetallicRoughness"]["metallicRoughnessTexture"]["index"], "strength": 1.0}
+        material["doubleSided"] = kind["cut_out"]
+        if kind["cut_out"]:
+            # Where Unreal cuts these materials (MA_Foliage, opacity mask clip value).
+            material["alphaMode"] = "MASK"
+            material["alphaCutoff"] = 0.3333
+
+    with open(gltf_path, "w", encoding="utf-8") as file:
+        json.dump(gltf, file, indent=1)
+
+    attributes = primitives[0]["attributes"]
+    print("CONVERT wrote " + gltf_path + " with " + str(len(primitives)) + " submeshes, attributes " + ", ".join(sorted(attributes)))
+
+
+if os.path.isdir(args.fbx):
+    trees = sorted(os.path.join(args.fbx, file) for file in os.listdir(args.fbx) if file.lower().endswith(".fbx"))
+else:
+    trees = [args.fbx]
+for path in trees:
+    convert_tree(path)
+print("CONVERT " + str(len(trees)) + " trees, textures of " + ", ".join(sorted(converted)))

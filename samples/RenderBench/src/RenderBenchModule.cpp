@@ -163,9 +163,10 @@ public:
         if (const uint32_t terrain = count("Terrain"))
             // GrassBlades=<blades a square unit> grows grass on the terrain, Grass=<units between two clumps>
             // scatters clumps of grass as meshes, and GrassDistance=<units> is how far either is drawn.
+            // TerrainAlders=1 scatters the black alders of the Megascans pack in place of the conifers.
             CreateTerrain(scene, assetManager, terrain, settings.Parameter("TerrainThroughFile", 0.0) > 0.0, settings.Parameter("TerrainScatter", 0.0) > 0.0,
                 settings.Parameter("TerrainSaveAsset", 0.0) > 0.0, static_cast<float>(settings.Parameter("Grass", 0.0)), static_cast<float>(settings.Parameter("GrassBlades", 0.0)),
-                static_cast<float>(settings.Parameter("GrassDistance", 60.0)));
+                static_cast<float>(settings.Parameter("GrassDistance", 60.0)), count("TerrainAlders") > 0 ? TreeModels::Alder : TreeModels::Conifers);
 
         if (const uint32_t balls = count("TerrainBalls"))
             m_TerrainPhysics.emplace(scene, balls);

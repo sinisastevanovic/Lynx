@@ -313,15 +313,21 @@ build\bin\Debug\LynxSandboxGame.exe
   a tree made for Unreal Engine, whose "simple wind" reads red and green in the same two roles.
   Unreal's "advanced wind", every branch turned about where it is attached (pivot painter), is not
   done: the second texture coordinates that name a vertex's branch are kept in the file for it.
-- **Megascans trees.** `tools/convert-megascans-tree.py`, run by Blender without its window, turns a
-  tree exported from Unreal Engine (an FBX and its folder of textures) into a glTF the engine loads:
+- **Megascans trees.** `tools/convert-megascans-tree.py`, run by Blender without its window, turns the
+  trees of a pack exported from Unreal Engine (a folder of FBX files and their folder of textures, or one
+  FBX) into glTFs the engine loads. The trees of a pack share a few materials, so the textures are
+  converted once, under the pack's name (`--name black_alder`), and every tree's glTF names those. Per tree:
   the finest real level of the FBX (LOD1: LOD0 is the stand-in next to the Nanite mesh), in metres
   with Y up, the vertex colours as `_WIND`, and the 8K textures made smaller and repacked, the
   opacity into the colour's alpha, the normal map's green turned around, roughness into green of an
   "arm" picture, the bark's occlusion into its red and, for leaves, what passes through them into its alpha. The moss and stubs that sit on the bark are darkened to the trunk's brightness (`decoration_colour`, `--decoration-brightness`): their albedo is twice as light as the trunk's, and they stood out as pale patches. Darkening the bark itself as Unreal's material does (`MF_BarkDetailer`) was tried and taken back: it only moved the bark away from them again. Unreal also dithers bark away where trunk and branches overlap, by the vertex colours' alpha, and the edges of what sits on the bark: that is not done, so those seams show. Megascans packs opacity, roughness, translucency for leaves and occlusion, roughness,
   displacement for bark. The Alder benchmark (`Alders=<count>`) draws a stand of one black alder,
-  203,000 triangles and 16 units tall. Its files are in no repository and on no server: whoever
-  draws it has to own the tree and convert it into `samples/RenderBench/assets/Models/black_alder`.
+  203,000 triangles and 16 units tall. The Alderwood benchmark is the Meadow's walk through a wood of
+  all 22 trees of the pack (`TerrainAlders=1`, which any benchmark with a scattered terrain takes): the
+  grown ones share their places 12 units apart, young ones stand 6 apart, and saplings and seedlings
+  only within 60 units of the viewer. 12.1 ms a frame when first measured, with grass. The files are in
+  no repository and on no server: whoever draws them has to own the pack and convert it into
+  `samples/RenderBench/assets/Models/black_alder` (160 MB).
 - **Scattered instances.** Trees, rocks and the like that fill a landscape are not entities (step 3.12 of
   Renderer V2). One is a `ScatterInstance` of 16 bytes (`Scene/Scatter.h`): where it stands, its turn about
   the upward axis, its size and its kind, which is a mesh. It always stands upright. An entity with a

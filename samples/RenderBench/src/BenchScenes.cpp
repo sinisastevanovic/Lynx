@@ -538,7 +538,7 @@ namespace
 }
 
 void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution, bool throughFile, bool isScattered, bool savesAsAsset,
-    float grassSpacing, float bladesPerUnit, float grassDistance)
+    float grassSpacing, float bladesPerUnit, float grassDistance, TreeModels trees)
 {
     // Hills from seven layers of noise, each twice as fine and half as high as the one before.
     const float highest = 0.12f * static_cast<float>(resolution);
@@ -636,7 +636,7 @@ void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution
         ScatterRule made;
         made.Mesh = assetManager.GetProjectAsset<StaticMesh>(path, AssetLoadMode::Blocking);
         if (!made.Mesh)
-            LX_ERROR("RenderBench: cannot load {0}. The models of trees and grass are fetched by tools/fetch-polyhaven.ps1.", path);
+            LX_ERROR("RenderBench: cannot load {0}. The conifers and the grass are fetched by tools/fetch-polyhaven.ps1, the alders are made by tools/convert-megascans-tree.py.", path);
         made.Spacing = spacing;
         made.Density = density;
         made.SteepestSlope = steepest;
@@ -644,7 +644,40 @@ void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution
         return made;
     };
     std::vector<ScatterRule> rules;
-    if (isScattered)
+    if (isScattered && trees == TreeModels::Alder)
+    {
+        // A wood of alders of every age, as the pack has them. The grown trees share their places:
+        // mostly those that grew up among others, tall with a small crown, and now and then one
+        // with the wide crown of a tree that stood free. Young trees stand closer, between them.
+        // What is no taller than a person stands only around the viewer, like flowers and stones.
+        struct Alder
+        {
+            const char* Name;
+            float Share;
+        };
+        const auto alders = [&](std::span<const Alder> kinds, float spacing, float steepest, float farthest)
+        {
+            for (const Alder& kind : kinds)
+            {
+                ScatterRule made = rule(std::string("Models/black_alder/black_alder_") + kind.Name + ".gltf", spacing, kind.Share, steepest, { 1.0f, 0.0f, 0.5f, 0.0f });
+                made.FarthestDistance = farthest;
+                rules.push_back(made);
+            }
+        };
+        const Alder grown[] = {
+            { "forest_01", 0.14f }, { "forest_02", 0.14f }, { "forest_03", 0.14f }, { "forest_04", 0.12f }, { "forest_05", 0.12f },
+            { "field_01", 0.03f }, { "field_02", 0.01f }, { "field_03", 0.03f }, { "field_04", 0.04f }, { "field_05", 0.04f },
+        };
+        const Alder young[] = { { "forest_06", 0.08f }, { "forest_07", 0.08f }, { "forest_08", 0.08f }, { "forest_09", 0.08f }, { "sapling_06", 0.05f } };
+        const Alder small[] = {
+            { "sapling_01", 0.05f }, { "sapling_02", 0.05f }, { "sapling_03", 0.05f }, { "sapling_04", 0.05f }, { "sapling_05", 0.05f },
+            { "seedling_01", 0.1f }, { "seedling_02", 0.1f },
+        };
+        alders(grown, 12.0f, 25.0f, 0.0f);
+        alders(young, 6.0f, 32.0f, 0.0f);
+        alders(small, 2.5f, 32.0f, 60.0f);
+    }
+    else if (isScattered)
     {
         rules.push_back(rule("Models/pine_tree_01/pine_tree_01_a.gltf", 14.0f, 0.35f, 25.0f, { 1.0f, 0.0f, 0.5f, 0.0f }));
         rules.push_back(rule("Models/fir_tree_01/fir_tree_01_a.gltf", 14.0f, 0.35f, 25.0f, { 1.0f, 0.0f, 0.5f, 0.0f }));

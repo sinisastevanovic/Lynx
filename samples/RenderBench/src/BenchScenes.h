@@ -117,9 +117,10 @@ enum class TreeModels
     // Nine firs, pines and saplings from Poly Haven, which tools/fetch-polyhaven.ps1 fetches.
     Conifers,
 
-    // One black alder from Megascans, 203,000 triangles and 16 units tall, which
-    // tools/convert-megascans-tree.py makes from an export out of Unreal Engine. It is on no server
-    // to fetch from: whoever wants to draw it has to own the tree.
+    // Black alders from Megascans, which tools/convert-megascans-tree.py makes from an export out of
+    // Unreal Engine. They are on no server to fetch from: whoever wants to draw them has to own the
+    // pack. A stand is of one of them, 203,000 triangles and 16 units tall. A terrain is scattered
+    // with all 22 of the pack, from trees of 21 units to seedlings.
     Alder
 };
 
@@ -134,8 +135,9 @@ void CreateTrees(Scene& scene, AssetManager& assetManager, uint32_t count, Trees
 // With a grassSpacing above zero, clumps of grass as meshes stand on the forest floor that far apart.
 // With bladesPerUnit above zero, grass grows there as blades the GPU makes, that many a square unit
 // (TerrainGrass). Both are drawn up to grassDistance.
+// trees says what a scattered terrain is a forest of.
 void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution, bool throughFile, bool isScattered, bool savesAsAsset,
-    float grassSpacing, float bladesPerUnit, float grassDistance);
+    float grassSpacing, float bladesPerUnit, float grassDistance, TreeModels trees = TreeModels::Conifers);
 
 // Lifts or lowers the scene's main camera to the given height above the terrain, wherever it is over
 // it. A benchmark's camera path can then walk over ground whose heights it does not know: the path
