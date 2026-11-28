@@ -94,7 +94,7 @@ build\bin\Debug\LynxSandboxGame.exe
   asset still reloads at once, on the main thread, and can take the same road by overriding those two.
 - **Shutdown order matters.** Scenes go before the script engine, assets before the renderer. See `Engine::Shutdown`.
 - **Shaders.** Shaders are written in Slang (`.slang`) and compiled once into `temp\ShaderCache`. Mark entry points
-  with `[shader("vertex")]`. Shared code lives in modules (`Scene`, `Textures`, `Mesh`, `Material`, `Atmosphere`, `StandardShading`) that a
+  with `[shader("vertex")]`. Shared code lives in modules (`Scene`, `Textures`, `Mesh`, `Material`, `Atmosphere`, `StandardShading`, `FoliageShading`) that a
   shader imports. There is no GLSL any more.
 - **Passes.** Every pass of a frame is a `VulkanPass` in the render graph (`Renderer/Graph`). A pass declares what it
   reads and draws into, and records draws. The graph does layouts, begins rendering and binds the shared set.
@@ -236,8 +236,8 @@ build\bin\Debug\LynxSandboxGame.exe
   byte of its second number. A surface with cut-outs of few pieces, like a sail, keeps its one level.
 - **Foliage shading.** Leaves and needles, the submeshes that have foliage levels, are lit by shaders of
   their own (`Foliage.slang`, `FoliageEditor.slang`, `MeshDrawKind::IsFoliage`, a second pipeline of the
-  forward pass). Everything is still in `StandardShading.slang`: `foliageSurface` makes a `LitSurface` one
-  of foliage, and `lightOn` does the rest. Three things differ from a solid surface. Light passes through
+  forward pass). What only foliage does is a module of its own, `FoliageShading.slang`: `foliageSurface`
+  makes a `LitSurface` one of foliage, and `lightOn` in `StandardShading.slang` does the rest. Three things differ from a solid surface. Light passes through
   from behind (`sunThroughLeaf`, after Unreal's two-sided foliage: most where the leaf faces away from the
   sun, and much more where the eye looks towards the sun), in a colour taken from the leaf's own, under
   the same shadow as the front. What a leaf scatters is lit by a normal turned 60 % towards the way the
@@ -246,8 +246,13 @@ build\bin\Debug\LynxSandboxGame.exe
   dimmed towards the middle of the crown (`openInCrown`). The crown is the sphere around the submesh.
   Roughness is kept at 0.5 or more. They are shaders of their own because of what was measured: the same
   code as branches in the one shader made the forward pass of Sponza 16 % slower, although next to
-  nothing there is foliage. A constant in place of the crown compiles all of it out
-  (`shadedFragment`). It costs a forest 6 to 8 % of its forward pass. There is no setting per material
+  nothing there is foliage. So a kind of surface is a struct that hands `shadedFragment` what it
+  does differently at two places, its colour and its lit surface (`ISurfaceKind`: `SolidKind` for
+  every other mesh, `FoliageKind`), and `shadedFragment` is compiled anew for each: what one kind
+  does costs the others not even a comparison and cannot move a digit of what they draw. A further
+  kind of surface is a further such struct in a module of its own, not a branch in the shared one.
+  This is not a material system: what differs between two materials of one kind is still only
+  what the material table holds. It costs a forest 6 to 8 % of its forward pass. There is no setting per material
   yet: how much light passes through is the same for every leaf.
 - **Wind.** Trees and bushes move in the wind, in the vertex shaders alone (`windOn` in `Mesh.slang`, step
   3.13 of Renderer V2): nothing is simulated, and nothing about the wind is stored with a mesh. The wind is
@@ -279,14 +284,14 @@ build\bin\Debug\LynxSandboxGame.exe
   a vertex goes along as the whole plant leans, the second how loosely it hangs: that one takes the
   place of the guess for the branches' motion and scales how far a leaf rocks. The third is not read.
   The fourth is how much light reaches the vertex inside the crown, and it lifts the colour of the
-  leaves at the crown's rim (`paintedCrownLight`, `outerLeafLift` in `StandardShading.slang`, after
+  leaves at the crown's rim (`paintedCrownLight`, `outerLeafLift` in `FoliageShading.slang`, after
   the "light influence" of Megascans' material: a leaf there is up to four times as light, which
   is most of what makes such a tree look rich, and shows in the unlit view too). Such a plant also
   keeps how much light passes through it in the alpha of its "arm" picture: a leaf lets light
   through, the twig on the same picture does not, and that tells the two apart for the lift. Only
   for painted plants: what that alpha holds in any other model nobody knows, and Sponza's plants
   hold something there. A painted plant is also taken to have leaves of real geometry: from close
-  by (`leafCloseUp`, by what a pixel covers of the leaf, all of it under 2 mm and none of it over
+  by (`leafCloseUp` in `FoliageShading.slang`, by what a pixel covers of the leaf, all of it under 2 mm and none of it over
   2 cm) a leaf is lit nearly as it faces (`crownNormalShareCloseUp`) and is as smooth as its
   picture says, where foliage is otherwise never smoother than 0.5. The converter works the
   roughness factors of the tree's material in Unreal into the picture, 0.3 for leaves and 0.9 for

@@ -1,7 +1,8 @@
 // Leaves and needles, as the editor draws them: Foliage.slang, with the ID of the entity next to the
-// colour, as in StandardEditor.slang. The shading itself is in StandardShading.slang.
+// colour, as in StandardEditor.slang. The shading itself is in FoliageShading.slang.
 
 import StandardShading;
+import FoliageShading;
 
 [vk::push_constant] ConstantBuffer<StandardConstants> constants;
 

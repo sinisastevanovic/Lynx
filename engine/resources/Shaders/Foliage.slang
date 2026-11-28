@@ -1,8 +1,9 @@
 // Leaves and needles, as a game draws them: submeshes of foliage (MeshDrawKind::IsFoliage), which let
 // light through and are lit as part of a crown. They have shaders of their own so that no other
-// surface pays for that. The shading itself is in StandardShading.slang.
+// surface pays for that. The shading itself is in FoliageShading.slang.
 
 import StandardShading;
+import FoliageShading;
 
 [vk::push_constant] ConstantBuffer<StandardConstants> constants;
 

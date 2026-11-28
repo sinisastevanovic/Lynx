@@ -1,6 +1,9 @@
 // How a mesh with a standard material is lit: one sun with a soft shadow in cascades, a metallic-roughness surface
 // (the Cook-Torrance model with the GGX distribution) and the light of the sky.
 // Standard.slang and StandardEditor.slang are the two programs made from it.
+//
+// A kind of surface that does more than that, like foliage, is a module of its own (FoliageShading.slang)
+// that hands shadedFragment what it does differently, see ISurfaceKind. Nothing of it is in here.
 module StandardShading;
 
 import Scene;
@@ -69,19 +72,6 @@ public struct StandardVaryings
     public nointerpolation float level : LEVEL;
 };
 
-// What a vertex of foliage hands on besides: the sphere around the whole crown its leaf is part of, in
-// the world, the centre in xyz and the radius in w. Leaves and needles are drawn by shaders of their
-// own (Foliage.slang), so that no other surface pays for what only they need.
-public struct FoliageVaryings
-{
-    public StandardVaryings standard;
-    public nointerpolation float4 crown : CROWN;
-
-    // How much light reaches the place inside the crown, where the model says so, see
-    // paintedCrownLight. Negative where it does not.
-    public float crownLight : CROWNLIGHT;
-};
-
 public StandardVaryings standardVertex(StandardConstants constants, StandardVertex input, uint instanceIndex, uint vertexIndex)
 {
     uint2 entry = drawnEntry(constants.visibleInstances, instanceIndex);
@@ -109,21 +99,6 @@ public StandardVaryings standardVertex(StandardConstants constants, StandardVert
     output.entityId = instance.entityId;
     output.material = instance.material;
     output.level = level;
-    return output;
-}
-
-public FoliageVaryings foliageVertex(StandardConstants constants, StandardVertex input, uint instanceIndex, uint vertexIndex)
-{
-    FoliageVaryings output;
-    output.standard = standardVertex(constants, input, instanceIndex, vertexIndex);
-
-    // The sphere around a submesh of foliage is the sphere around the crown.
-    uint2 entry = drawnEntry(constants.visibleInstances, instanceIndex);
-    MeshInstance instance = meshInstance(constants.instances, entry);
-    float4x4 model = meshModel(constants.transforms, entry);
-    float scale = length(meshDirection(model, float3(1.0, 0.0, 0.0)));
-    output.crown = float4(mul(model, float4(instance.boundingSphere.xyz, 1.0)).xyz, instance.boundingSphere.w * scale);
-    output.crownLight = paintedCrownLight(instance, vertexIndex);
     return output;
 }
 
@@ -386,7 +361,7 @@ public struct LitSurface
     // openToSunAt: the shadows that are too fine for the shadow maps.
     public float openToSun;
 
-    // The three below are for leaves and needles, see foliageSurface. solidSurface sets them for
+    // The three below are for leaves and needles, see foliageSurface in FoliageShading.slang. solidSurface sets them for
     // everything else.
     //
     // The way the surface faces as far as the light that it scatters goes. The normal above still
@@ -418,22 +393,6 @@ public LitSurface solidSurface(float3 normal)
     return surface;
 }
 
-// How far the normal of a leaf is turned towards the way the crown faces at its place, from 0 to 1.
-// A leaf is a flat card that faces any which way. Lit by its own normal, a crown is a noise of bright
-// and dark cards that flickers as the camera's jitter moves their edges. Lit as the crown faces,
-// it is a shape with a bright and a dark side, which is what a tree looks like from a few steps away.
-static const float crownNormalShare = 0.6;
-
-// The same for a leaf of real geometry seen from close by, which has a shape of its own to show.
-static const float crownNormalShareCloseUp = 0.15;
-
-// How much of the sky's light reaches the middle of a crown. It rises to all of it at the crown's edge.
-static const float leastOpenInCrown = 0.35;
-
-// How smooth a leaf can be at most. Needles are thinner than a pixel from a few steps away, and
-// highlights on them glitter.
-static const float leastFoliageRoughness = 0.5;
-
 // The colour of the light that passes through a leaf or a blade of grass of a colour. No texture
 // says what it is, so it is taken from the surface's own: more saturated, as light that has passed
 // through is, and no brighter.
@@ -441,44 +400,6 @@ public float3 lightThroughOf(float3 albedo)
 {
     float brightness = max(dot(albedo, float3(0.2126, 0.7152, 0.0722)), 0.001);
     return albedo * albedo / brightness;
-}
-
-// Makes a surface one of foliage: leaves and needles, which light passes through and which are lit as
-// part of a crown. crown is the sphere around the crown in the world, the centre in xyz and the radius
-// in w. The surface's position, normal, albedo and roughness have to be set.
-//
-// closeUp is how near the eye is to a leaf that is real geometry, from 0 to 1, see leafCloseUp: there
-// the leaf is lit as it faces and shines as smoothly as its picture says. Zero for flat cards, and
-// from where a leaf is a few pixels wide, which are lit as part of the crown as described above.
-public LitSurface foliageSurface(LitSurface surface, float4 crown, float closeUp)
-{
-    float3 fromCentre = surface.position - crown.xyz;
-    float fromCentreLength = length(fromCentre);
-    float3 crownNormal = fromCentre / max(fromCentreLength, 0.0001);
-
-    float normalShare = crownNormalShare;
-    float leastRoughness = leastFoliageRoughness;
-    if (closeUp > 0.0)
-    {
-        normalShare = lerp(crownNormalShare, crownNormalShareCloseUp, closeUp);
-        leastRoughness = leastFoliageRoughness * (1.0 - closeUp);
-    }
-
-    surface.diffuseNormal = normalize(lerp(surface.normal, crownNormal, normalShare));
-    surface.openInCrown = lerp(leastOpenInCrown, 1.0, saturate(fromCentreLength / max(crown.w, 0.0001)));
-
-    surface.lightThrough = lightThroughOf(surface.albedo);
-    surface.roughness = max(surface.roughness, leastRoughness);
-    return surface;
-}
-
-// How near the eye is to a leaf, from 1 where a pixel covers a few millimetres of it to 0 where it
-// covers a few centimetres: by what a pixel covers of the surface, so that it holds for any lens and
-// picture size. worldPosition is the place of the pixel's surface. Only for use in a fragment shader.
-public float leafCloseUp(float3 worldPosition)
-{
-    float coveredByAPixel = max(length(ddx(worldPosition)), length(ddy(worldPosition)));
-    return 1.0 - smoothstep(0.002, 0.02, coveredByAPixel);
 }
 
 // The light of the sun that comes through a leaf from behind, as a share of the sun's light, after
@@ -700,21 +621,33 @@ public float2 standardMotion(StandardVaryings input)
     return screenMotion(input.clip, input.previousClip);
 }
 
-// How far the colour of a leaf at the rim of a crown is lifted towards its lightest: Megascans'
-// own number for it ("LightInfluence BaseColor Strength").
-static const float outerLeafLift = 3.0;
+// What a kind of surface does differently from a solid one with a standard material, at the two
+// places where shadedFragment asks. A kind is a struct with these two functions, in a module of its
+// own, and shadedFragment is compiled anew for every kind: what one kind does costs the others
+// nothing, not even a comparison, and cannot change a digit of what they draw.
+public interface ISurfaceKind
+{
+    // The colour of the surface, given the one its material has at the pixel. uv is where the
+    // material's pictures are read.
+    float3 colour(float3 albedo, StandardMaterial material, float2 uv);
+
+    // The surface as the light takes it, once its normal, colour, metalness and roughness are
+    // known. metallicRoughness is what the material's picture of that name holds at the pixel.
+    LitSurface lit(LitSurface surface, float4 metallicRoughness);
+};
+
+// A solid surface: nothing differs.
+public struct SolidKind : ISurfaceKind
+{
+    public float3 colour(float3 albedo, StandardMaterial material, float2 uv) { return albedo; }
+    public LitSurface lit(LitSurface surface, float4 metallicRoughness) { return surface; }
+};
 
 // isFrontFace is false for a pixel of a triangle that is seen from behind, which only a two-sided
-// material lets through. crown is the sphere around the crown for a pixel of foliage, and has a radius
-// of zero for every other: given as a constant, what only foliage needs is not compiled in at all.
-// crownLight is how much light reaches the place inside the crown, where the model says so.
-float4 shadedFragment(StandardConstants constants, StandardVaryings input, bool isFrontFace, float4 crown, float crownLight)
+// material lets through. kind is what the surface does differently from a solid one, see ISurfaceKind.
+public float4 shadedFragment<Kind : ISurfaceKind>(StandardConstants constants, StandardVaryings input, bool isFrontFace, Kind kind)
 {
     StandardMaterial material = constants.materials[input.material];
-
-    // Worked out here, before anything is decided per pixel: how fast a place changes from pixel to
-    // pixel is only known where all pixels take the same way through the shader.
-    float closeUp = leafCloseUp(input.worldPosition);
 
     // The normal map tilts the surface's normal. It is stored relative to the surface, so it is
     // brought into the world with the surface's own three directions.
@@ -752,20 +685,7 @@ float4 shadedFragment(StandardConstants constants, StandardVaryings input, bool 
     // A cut-out is not tested here: this pass draws where the depth is the one the depth pass left,
     // and that pass has left out what is cut away, with the jitter every edge needs.
     float4 albedoSample = sampleMaterialTexture(material.albedoTexture, material.materialSampler, steadyUv(input.uv));
-    float3 albedo = albedoSample.rgb * material.albedoColor.rgb;
-
-    // The leaves at the rim of a crown are lighter than those inside, where a model says which are
-    // which: the colour itself, as Megascans' trees have it in Unreal Engine (their "light
-    // influence"). Only leaves, told from the twigs on the same picture by what passes through
-    // them, see below. That is read a second time further down, where every surface reads it:
-    // read once up here for all, the last digits of every other surface's light came out differently.
-    if (crown.w > 0.0 && crownLight > 0.0)
-    {
-        float passesThrough = sampleMaterialTexture(material.metallicRoughnessTexture, material.materialSampler, input.uv).a;
-        float isLeaf = saturate(pow(passesThrough, 5.0) * 25000.0);
-        float3 lightest = float3(albedo.r < 0.5 ? 2.0 * albedo.r : 1.0, albedo.g < 0.5 ? 2.0 * albedo.g : 1.0, albedo.b < 0.5 ? 2.0 * albedo.b : 1.0);
-        albedo += (outerLeafLift * crownLight * isLeaf) * (lightest - albedo);
-    }
+    float3 albedo = kind.colour(albedoSample.rgb * material.albedoColor.rgb, material, input.uv);
 
     LitSurface surface = solidSurface(normal);
     surface.position = input.worldPosition;
@@ -794,19 +714,7 @@ float4 shadedFragment(StandardConstants constants, StandardVaryings input, bool 
     surface.roughness = roughness;
     surface.openToSky = openToSkyAt(constants.ambientOcclusionTexture, input.position.xy);
     surface.openToSun = openToSunAt(constants.sunContactTexture, input.position.xy);
-    if (crown.w > 0.0)
-    {
-        // Only a plant that says how its crown is lit is taken to have leaves of real geometry:
-        // the cards of the others flicker when each is lit as it faces.
-        surface = foliageSurface(surface, crown, crownLight >= 0.0 ? closeUp : 0.0);
-
-        // A plant that says how its crown is lit also keeps, in the alpha next to its roughness,
-        // how much light passes through it at a place: a leaf lets light through, the twig it
-        // hangs on does not. Only such a plant: what the alpha of that picture holds in any
-        // other model nobody knows, and Sponza's plants hold something there.
-        if (crownLight >= 0.0)
-            surface.lightThrough *= metallicRoughness.a;
-    }
+    surface = kind.lit(surface, metallicRoughness);
     if (isLightingOnly)
         surface = inLightAlone(surface);
     float3 light = lightOn(surface, input.position.xy);
@@ -819,10 +727,6 @@ float4 shadedFragment(StandardConstants constants, StandardVaryings input, bool 
 
 public float4 standardFragment(StandardConstants constants, StandardVaryings input, bool isFrontFace)
 {
-    return shadedFragment(constants, input, isFrontFace, float4(0.0, 0.0, 0.0, 0.0), -1.0);
-}
-
-public float4 foliageFragment(StandardConstants constants, FoliageVaryings input, bool isFrontFace)
-{
-    return shadedFragment(constants, input.standard, isFrontFace, input.crown, input.crownLight);
+    SolidKind solid;
+    return shadedFragment(constants, input, isFrontFace, solid);
 }
