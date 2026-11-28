@@ -20,6 +20,9 @@
 #              and for leaves, in the alpha, how much light passes through
 #   Megascans packs its masks as opacity, roughness, translucency for leaves and as occlusion,
 #   roughness, displacement for bark.
+# - The colour of bark, and of the moss and stubs on it, is not the albedo picture alone in Unreal:
+#   the tree's material darkens it in the bark's grooves and adjusts it by numbers of the material
+#   (see bark_colour). The engine has no material that could, so it is worked into the picture.
 # - The second texture coordinates stay: they say which branch a vertex belongs to, for Unreal's
 #   pivot painter wind, should the engine come to use it.
 import argparse
@@ -52,17 +55,24 @@ os.makedirs(os.path.join(args.output, "textures"), exist_ok=True)
 
 # The material slots of a Megascans tree, by what their names end in: where the textures lie, what
 # they are called, whether the material is cut out, and how large its textures are kept.
+#
+# "detail" is how strongly the bark's grooves darken its colour, and "saturation" and "contrast"
+# adjust it: "Bark Detail Amount" and "Albedo Controls" of the black alder's material instances in
+# Unreal (MI_BlackAlder_Trunk_01, _Tileable, _Decoration). Another tree has other numbers there.
 def material_kind(slot_name):
     lowered = slot_name.lower()
     if "twosided" in lowered:
         return {"folder": "TwoSided/" + args.season, "stem": "TwoSided_" + args.season, "cut_out": True, "lets_light_through": True, "size": args.leaf_size, "key": "leaves"}
     if "decoration" in lowered:
-        return {"folder": "Decoration", "stem": "Decoration", "cut_out": True, "lets_light_through": False, "size": args.bark_size, "key": "decoration"}
+        return {"folder": "Decoration", "stem": "Decoration", "cut_out": True, "lets_light_through": False, "size": args.bark_size, "key": "decoration",
+                "detail": 1.0, "saturation": 1.2, "contrast": 1.0}
     if "tileable" in lowered:
-        return {"folder": "Tileable", "stem": "Tileable", "cut_out": False, "lets_light_through": False, "size": args.bark_size, "key": "branches"}
+        return {"folder": "Tileable", "stem": "Tileable", "cut_out": False, "lets_light_through": False, "size": args.bark_size, "key": "branches",
+                "detail": 0.7, "saturation": 1.0, "contrast": 1.0}
     if "trunk" in lowered:
         number = lowered.split("trunk_")[-1][:2] if "trunk_" in lowered else "01"
-        return {"folder": "Trunk/Trunk_" + number, "stem": "Trunk_" + number, "cut_out": False, "lets_light_through": False, "size": args.bark_size, "key": "trunk"}
+        return {"folder": "Trunk/Trunk_" + number, "stem": "Trunk_" + number, "cut_out": False, "lets_light_through": False, "size": args.bark_size, "key": "trunk",
+                "detail": 1.0, "saturation": 1.0, "contrast": 1.1}
     return None
 
 
@@ -76,6 +86,8 @@ def find_texture(folder, stem, what):
 
 def read_pixels(path, size):
     image = bpy.data.images.load(path)
+    if image.is_float:
+        raise SystemExit(path + " holds more than 8 bits a channel: Blender hands those out as light, and this script takes the numbers as stored.")
     image.scale(size, size)
     pixels = np.empty(size * size * 4, dtype=np.float32)
     image.pixels.foreach_get(pixels)
@@ -92,6 +104,33 @@ def write_pixels(pixels, size, path, has_alpha):
     bpy.data.images.remove(image)
 
 
+def to_light(stored):
+    return np.where(stored <= 0.04045, stored / 12.92, np.power((stored + 0.055) / 1.055, 2.4))
+
+
+def to_stored(light):
+    light = np.clip(light, 0.0, 1.0)
+    return np.where(light <= 0.0031308, light * 12.92, 1.055 * np.power(light, 1.0 / 2.4) - 0.055)
+
+
+# The colour of bark as the tree's material in Unreal makes it from the albedo picture, worked out
+# as light and not as the numbers the picture stores:
+# - MF_adjustBaseColor: more or less colourful, then a contrast (a power).
+# - MF_BarkDetailer: multiplied by the occlusion of the bark's own grooves times 2.5 and its
+#   displacement times 0.2, half of each, so grooves get darker and ridges a little lighter. Without
+#   it bark looks washed out, and the moss on it far too light.
+# What sits on the bark has no displacement, and its material hands the occlusion over for both.
+def bark_colour(albedo, occlusion, displacement, kind):
+    light = to_light(albedo[:, :3])
+    grey = light @ np.array([0.3, 0.59, 0.11], dtype=np.float32)
+    light = grey[:, None] + (light - grey[:, None]) * kind["saturation"]
+    light = np.power(np.clip(light, 0.0, None), kind["contrast"])
+
+    detail = 0.5 * (2.5 * occlusion + 0.2 * displacement)
+    light *= (1.0 + kind["detail"] * (detail - 1.0))[:, None]
+    return to_stored(light)
+
+
 def convert_textures(kind):
     size = kind["size"]
     base = args.name + "_" + kind["key"]
@@ -101,6 +140,11 @@ def convert_textures(kind):
     mask = read_pixels(find_texture(kind["folder"], kind["stem"], "Mask"), size)
 
     colour = albedo.copy()
+    if not kind["lets_light_through"]:
+        occlusion = mask[:, 2] if kind["cut_out"] else mask[:, 0]
+        displacement = occlusion if kind["cut_out"] else mask[:, 2]
+        colour[:, :3] = bark_colour(albedo, occlusion, displacement, kind)
+        print(f"CONVERT colour of {kind['key']}: mean {to_light(albedo[:, :3]).mean():.3f} as light before, {to_light(colour[:, :3]).mean():.3f} after")
     colour[:, 3] = mask[:, 0] if kind["cut_out"] else 1.0
     files["colour"] = "textures/" + base + ("_colour.png" if kind["cut_out"] else "_colour.jpg")
     write_pixels(colour, size, os.path.join(args.output, files["colour"]), kind["cut_out"])
