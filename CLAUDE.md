@@ -595,8 +595,9 @@ build\bin\Debug\LynxSandboxGame.exe
   widening of colours, which belong to its colour grading), and AgX as Blender has it (the numbers
   from three.js, after Filament), plain and with the look "Punchy" on top (Filament's numbers), which
   gives back the contrast and colour the plain one lacks. At 1080p the film curve costs 0.019 ms more
-  than the fit and AgX 0.008 ms, with or without the look. Sinisa likes the fit best so far (28
-  November 2026) and found plain AgX far too flat. A further curve is a further enum value, its name and a function in the shader.
+  than the fit and AgX 0.008 ms, with or without the look. The punchy one is exposed
+  half a stop brighter than the plain one, or its power leaves the shade too dark. Sinisa likes the
+  fit best so far (28 November 2026), found plain AgX far too flat and quite likes the punchy one. A further curve is a further enum value, its name and a function in the shader.
 - **Cube textures.** `GpuTextureDesc::IsCube` makes six square faces that a shader reads by a direction
   (`cubeTextures[index]` in `Textures.slang`). Cubes have a table of their own in the shared bindings, with
   their own indices: `SharedBindings::AddCubeTexture`, and a `TextureSlot` made with `TextureTable::Cube`.

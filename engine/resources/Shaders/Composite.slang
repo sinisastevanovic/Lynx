@@ -184,8 +184,15 @@ static const float agxBrightest = 4.026069;
 static const float agxPunchyPower = 1.35;
 static const float agxPunchyColour = 1.4;
 
+// The power makes the middle and the dark of the picture darker, a forest in shade most of all. So
+// the punchy picture is exposed half a stop brighter than the plain one, which Sinisa picked by
+// eye on 29 November 2026, over less contrast.
+static const float agxPunchyExposure = 1.41421356;
+
 float3 agxToneMapping(float3 color, bool isPunchy)
 {
+    if (isPunchy)
+        color *= agxPunchyExposure;
     color = mul(agxInset, mul(srgbToRec2020, color));
     color = saturate((log2(max(color, 1e-10)) - agxDarkest) / (agxBrightest - agxDarkest));
 

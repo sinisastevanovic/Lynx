@@ -26,7 +26,7 @@ namespace Lynx
         // AgX with the look called "Punchy" on top, which gives back the contrast and the colour
         // the plain one lacks: the curve's result is raised to the power of 1.35 and its colours
         // are made 1.4 times as strong, before they are moved back out. What is bright still
-        // loses its colour smoothly.
+        // loses its colour smoothly. Exposed half a stop brighter, or the power leaves it too dark.
         AgXPunchy,
 
         Count
