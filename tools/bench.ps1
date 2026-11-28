@@ -2,8 +2,18 @@
 # Used to measure a rendering change: run it before the change and after it, then compare the two
 # labels with tools/bench-compare.ps1.
 #
-#   tools/bench.ps1 [-Label <name>] [-Bench <name>,...] [-Runs <count>] [-Configuration Release|Debug]
+#   tools/bench.ps1 [-Label <name>] [-Bench quick|full|<name>,...] [-Runs <count>] [-Configuration Release|Debug]
 #       [-BuildDirectory <folder>] [-NoBuild] [-Set <name>=<number>,...]
+#
+# Which benchmarks: two sets have names, and a set can stand next to single benchmarks.
+#   quick: four scenes that between them go through most of the renderer, in a little over a minute.
+#          For a change while it is being worked on: Sponza (a small scene, where a pass that every
+#          frame pays for shows), Crowd (bound by the CPU), Dense (detailed meshes and their levels),
+#          Alderwood (terrain, scattered trees, foliage, wind, grass and shadows of all of it).
+#   full:  those and the rest, in about four minutes. For the end of a step, and for a change to
+#          something every scene goes through. This is what runs when nothing is said.
+# Meadow and Alder are in neither: Alderwood walks the same path through the same grass and draws
+# the same tree. They still run when named.
 #
 # What a frame costs is reported as two numbers and the larger of them:
 #   CPU: the time from one frame to the next without the time spent waiting for the GPU.
@@ -20,6 +30,11 @@
 # runs about 93 % of the frames are undisturbed in at least one run. Fewer runs read measurably higher,
 # so only compare results made with the same number of runs.
 #
+# A benchmark of a forest is run three times, not five, unless -Runs says otherwise: its frames take
+# 6 to 12 ms, of which the compositor's 0.4 ms is little, its runs repeat within 2 %, and it takes
+# the longest to load. So a benchmark has the same number of runs in either set, and a result of the
+# quick set can be compared with one of the full set.
+#
 # The pictures of all runs are compared to check that the benchmark renders the same frames every time.
 # A few pixels may differ by the smallest step of a colour, see Test-SamePicture.
 #
@@ -28,8 +43,10 @@
 # The exit code is 1 if a run failed or wrote errors to the engine log.
 param(
     [string]$Label = "",
-    [string[]]$Bench = @("features", "sponza", "grid", "crowd", "blocks", "dense", "trees", "terrain", "motion"),
-    [int]$Runs = 5,
+    [string[]]$Bench = @("full"),
+
+    # Zero for the usual number of the benchmark, see above.
+    [int]$Runs = 0,
     [ValidateSet("Release", "Debug")][string]$Configuration = "Release",
     [string]$BuildDirectory = "",
     [switch]$NoBuild,
@@ -40,6 +57,15 @@ $ErrorActionPreference = "Stop"
 
 # Started with "powershell -File", a comma-separated list arrives as one string.
 $Bench = @($Bench | ForEach-Object { $_ -split "," } | Where-Object { $_ -ne "" })
+
+$benchSets = @{
+    quick = @("sponza", "crowd", "dense", "alderwood")
+    full = @("features", "sponza", "grid", "crowd", "blocks", "dense", "trees", "terrain", "motion", "forest", "alderwood")
+}
+$Bench = @($Bench | ForEach-Object { if ($benchSets.ContainsKey($_)) { $benchSets[$_] } else { $_ } } | Select-Object -Unique)
+
+# The benchmarks of a forest, which are run three times.
+$forestBenchmarks = @("trees", "forest", "meadow", "alderwood")
 $Set = @($Set | ForEach-Object { $_ -split "," } | Where-Object { $_ -ne "" })
 
 $engineRoot = Split-Path -Parent $PSScriptRoot
@@ -181,8 +207,9 @@ foreach ($benchName in $Bench) {
     $benchDirectory = Join-Path $labelDirectory $benchName
     if (Test-Path $benchDirectory) { Remove-Item -Recurse -Force $benchDirectory }
 
+    $runCount = if ($Runs -gt 0) { $Runs } elseif ($forestBenchmarks -contains $benchName) { 3 } else { 5 }
     $runResults = @()
-    for ($run = 1; $run -le $Runs; $run++) {
+    for ($run = 1; $run -le $runCount; $run++) {
         $runDirectory = Join-Path $benchDirectory "run$run"
         $arguments = @("`"$projectFile`"", "--bench=bench/$benchName.json", "--bench-out=`"$runDirectory`"")
         foreach ($assignment in $Set) { $arguments += "--bench-set=$assignment" }
@@ -282,6 +309,7 @@ foreach ($benchName in $Bench) {
 
     $summary += [pscustomobject]@{
         Benchmark = $benchName
+        Runs = $runResults.Count
         "Frame ms" = "{0:N3}" -f $clean.FrameMs
         "Bound by" = $clean.BoundBy
         "CPU ms" = "{0:N3}" -f $clean.CpuFrameMs
@@ -294,7 +322,7 @@ foreach ($benchName in $Bench) {
 }
 
 ""
-"Label $Label, $Configuration, $Runs runs each. Results in $labelDirectory"
+"Label $Label, $Configuration. Results in $labelDirectory"
 $summary | Format-Table -AutoSize | Out-String -Width 200
 
 if ($failed) { exit 1 }

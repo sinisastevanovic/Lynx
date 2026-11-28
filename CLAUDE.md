@@ -671,6 +671,10 @@ build\bin\Debug\LynxSandboxGame.exe
 - Build, then run the editor and the game and read `temp\engine.log` for `[error]`, `[critical]` and `VUID` lines.
 - Rendering and speed: `tools/bench.ps1 -Label <name>` runs the RenderBench benchmarks in Release and stores timings
   and pictures under the label. Run it before and after a change, then `tools/bench-compare.ps1 -Before <a> -After <b>`.
+  While a change is worked on, measure with `-Bench quick`: Sponza, Crowd, Dense and Alderwood, a minute
+  and a half, which between them go through most of the renderer. The full set, eleven benchmarks in about
+  four minutes and what runs when nothing is said, is for the end of a step and for a change to something
+  every scene goes through. Meadow and Alder are in neither set, Alderwood covers them, and run when named.
   Pictures are identical between runs of the same code, so any difference comes from the change. Grid, Dense
   and Trees are the exception: 2 to 3 % of their pixels differ from run to run, nearly all by one or two
   steps of 255 (under 0.01 % by more than 8). Culling writes instances in a different order every run, and
@@ -687,7 +691,7 @@ build\bin\Debug\LynxSandboxGame.exe
   the same frames: the distance to them, the fine detail kept as a share of theirs (under 100 % is softer,
   over 100 % is jagged), and with `-Still <a>,<b>` (two labels held one frame apart) the flicker at rest.
   Judge a change to the temporal pass with it before trusting the eye. The timings compared
-  are "clean": each benchmark runs five times and every frame counts with its fastest run, which removes the GPU time
+  are "clean": each benchmark runs five times, a forest's three times, and every frame counts with its fastest run, which removes the GPU time
   the Windows compositor takes at every display refresh. Clean GPU times repeat within about 1.3 %.
   "Frame" is the slower of two times, and "Bound by" says which: what the CPU needs for a frame without waiting for
   the GPU, and what the GPU needs. Only that limit says how fast a scene runs. Where the GPU is the limit, less CPU
