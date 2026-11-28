@@ -23,6 +23,12 @@ namespace Lynx
         // colour in the middle than the other two.
         AgX,
 
+        // AgX with the look called "Punchy" on top, which gives back the contrast and the colour
+        // the plain one lacks: the curve's result is raised to the power of 1.35 and its colours
+        // are made 1.4 times as strong, before they are moved back out. What is bright still
+        // loses its colour smoothly.
+        AgXPunchy,
+
         Count
     };
 
@@ -33,6 +39,7 @@ namespace Lynx
             case ToneCurve::AcesFit: return "ACES, fitted";
             case ToneCurve::UnrealFilm: return "Film, as Unreal Engine";
             case ToneCurve::AgX: return "AgX";
+            case ToneCurve::AgXPunchy: return "AgX, punchy";
             default: return "";
         }
     }

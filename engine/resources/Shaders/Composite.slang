@@ -180,7 +180,11 @@ static const float3x3 agxOutset = float3x3(
 static const float agxDarkest = -12.47393;
 static const float agxBrightest = 4.026069;
 
-float3 agxToneMapping(float3 color)
+// The look called "Punchy" (the numbers of Filament, after Wrensch): more contrast and more colour.
+static const float agxPunchyPower = 1.35;
+static const float agxPunchyColour = 1.4;
+
+float3 agxToneMapping(float3 color, bool isPunchy)
 {
     color = mul(agxInset, mul(srgbToRec2020, color));
     color = saturate((log2(max(color, 1e-10)) - agxDarkest) / (agxBrightest - agxDarkest));
@@ -188,6 +192,15 @@ float3 agxToneMapping(float3 color)
     float3 squared = color * color;
     float3 fourth = squared * squared;
     color = 15.5 * fourth * squared - 40.14 * fourth * color + 31.96 * fourth - 6.868 * squared * color + 0.4298 * squared + 0.1191 * color - 0.00232;
+
+    // A look works on what the curve gives, before the colours are moved back out. The brightness
+    // is that of the colour before the power, as the looks are defined.
+    if (isPunchy)
+    {
+        float brightness = dot(color, float3(0.2126, 0.7152, 0.0722));
+        color = pow(max(color, 0.0), agxPunchyPower);
+        color = brightness + agxPunchyColour * (color - brightness);
+    }
 
     // The curve gives what a screen with a gamma of 2.2 would be sent. Back to light, for forScreen.
     color = pow(max(mul(agxOutset, color), 0.0), 2.2);
@@ -198,6 +211,7 @@ float3 agxToneMapping(float3 color)
 static const int toneAcesFit = 1;
 static const int toneUnrealFilm = 2;
 static const int toneAgx = 3;
+static const int toneAgxPunchy = 4;
 
 // From linear light to what a screen expects: the sRGB curve, which is a straight line near black
 // and close to a power of 1/2.4 above it.
@@ -305,7 +319,9 @@ float4 fragmentMain(VertexOutput input) : SV_Target
     else if (constants.toneCurve == toneUnrealFilm)
         mapped = filmToneMapping(sceneColor);
     else if (constants.toneCurve == toneAgx)
-        mapped = agxToneMapping(sceneColor);
+        mapped = agxToneMapping(sceneColor, false);
+    else if (constants.toneCurve == toneAgxPunchy)
+        mapped = agxToneMapping(sceneColor, true);
     else
         mapped = saturate(sceneColor);
     return float4(forScreen(mapped), 1.0);
