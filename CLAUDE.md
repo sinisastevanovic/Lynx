@@ -324,8 +324,11 @@ build\bin\Debug\LynxSandboxGame.exe
   displacement for bark. The Alder benchmark (`Alders=<count>`) draws a stand of one black alder,
   203,000 triangles and 16 units tall. The Alderwood benchmark is the Meadow's walk through a wood of
   all 22 trees of the pack (`TerrainAlders=1`, which any benchmark with a scattered terrain takes): the
-  grown ones share their places 12 units apart, young ones stand 6 apart, and saplings and seedlings
-  only within 60 units of the viewer. 12.1 ms a frame when first measured, with grass. The files are in
+  grown ones share their places 7 units apart and take all of them, so the canopy is closed, a few
+  young ones stand between as undergrowth, and saplings and seedlings only within 60 units of the
+  viewer. Its terrain has a fourth ground layer, meadows a few hundred units across, which the trees
+  keep off by their rules' layer shares and where most of the grass grows. 62,600 trees and 19.4 ms a
+  frame when first measured, with grass: nothing about it is tuned yet (step 3.15). The files are in
   no repository and on no server: whoever draws them has to own the pack and convert it into
   `samples/RenderBench/assets/Models/black_alder` (160 MB).
 - **Scattered instances.** Trees, rocks and the like that fill a landscape are not entities (step 3.12 of

@@ -560,6 +560,10 @@ void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution
         }
     }
 
+    // The wood of alders is a forest with meadows in it. Every other terrain is one kind of ground
+    // where it is flat and low, as it was before there were alders.
+    const bool hasMeadows = isScattered && trees == TreeModels::Alder;
+
     // Three kinds of ground: forest floor where it is flat and low, rock where it is steep, mud high up.
     // One byte per layer and place, at half the resolution of the heights.
     const uint32_t weightResolution = (resolution - 1) / 2;
@@ -583,10 +587,21 @@ void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution
             const float earth = (1.0f - rock) * glm::smoothstep(0.55f, 0.75f, heightAt(hx, hz) / highest);
             const float grass = 1.0f - rock - earth;
 
+            // The wood of alders has meadows in it, a fourth kind of ground, a few hundred units
+            // across: the trees keep off it by their rules, and what grows there is grass.
+            float meadow = 0.0f;
+            if (hasMeadows)
+            {
+                const float open = 0.65f * SmoothNoise(static_cast<float>(hx) / 260.0f, static_cast<float>(hz) / 260.0f, 21)
+                    + 0.35f * SmoothNoise(static_cast<float>(hx) / 70.0f, static_cast<float>(hz) / 70.0f, 22);
+                meadow = grass * glm::smoothstep(0.5f, 0.56f, open);
+            }
+
             uint8_t* place = &weights[(static_cast<size_t>(z) * weightResolution + x) * TerrainLayerCount];
-            place[0] = static_cast<uint8_t>(grass * 255.0f);
+            place[0] = static_cast<uint8_t>((grass - meadow) * 255.0f);
             place[1] = static_cast<uint8_t>(rock * 255.0f);
             place[2] = static_cast<uint8_t>(earth * 255.0f);
+            place[3] = static_cast<uint8_t>(meadow * 255.0f);
         }
     }
 
@@ -618,11 +633,14 @@ void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution
     };
     // Where blades of grass grow, the ground under them is grass too: the floor of a forest is brown
     // and shows through as bare earth. The benchmarks without grass keep the ground they had.
-    const TerrainLayer layers[] = {
-        bladesPerUnit > 0.0f ? makeLayer("leafy_grass", 3.0f, 7600000000000000005ull) : makeLayer("forest_ground_04", 4.0f, 7600000000000000002ull),
+    // With meadows, the floor under the trees stays a forest's and the meadows are the grass.
+    std::vector<TerrainLayer> layers = {
+        bladesPerUnit > 0.0f && !hasMeadows ? makeLayer("leafy_grass", 3.0f, 7600000000000000005ull) : makeLayer("forest_ground_04", 4.0f, 7600000000000000002ull),
         makeLayer("rock_face_03", 8.0f, 7600000000000000003ull),
         makeLayer("brown_mud_leaves_01", 4.0f, 7600000000000000004ull),
     };
+    if (hasMeadows)
+        layers.push_back(makeLayer("leafy_grass", 3.0f, 7600000000000000005ull));
 
     // One unit between heights. The handles are fixed, like those of the other things made here.
     const float size = static_cast<float>(resolution - 1);
@@ -646,36 +664,38 @@ void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution
     std::vector<ScatterRule> rules;
     if (isScattered && trees == TreeModels::Alder)
     {
-        // A wood of alders of every age, as the pack has them. The grown trees share their places:
-        // mostly those that grew up among others, tall with a small crown, and now and then one
-        // with the wide crown of a tree that stood free. Young trees stand closer, between them.
-        // What is no taller than a person stands only around the viewer, like flowers and stones.
+        // A wood of alders with meadows in it. The grown trees share their places and take all of
+        // them, 7 units apart where their crowns are 6 to 16 wide, so the canopy is closed: mostly
+        // those that grew up among others, tall with a small crown, and some with the wide crown of
+        // a tree that stood free. They keep off the meadows. Young trees are the undergrowth, few
+        // and on places of their own, so they take none from the grown ones. What is no taller than
+        // a person stands only around the viewer, and thinly out on the meadows too.
         struct Alder
         {
             const char* Name;
             float Share;
         };
-        const auto alders = [&](std::span<const Alder> kinds, float spacing, float steepest, float farthest)
+        const auto alders = [&](std::span<const Alder> kinds, float spacing, float steepest, float farthest, std::array<float, 4> layerShares)
         {
             for (const Alder& kind : kinds)
             {
-                ScatterRule made = rule(std::string("Models/black_alder/black_alder_") + kind.Name + ".gltf", spacing, kind.Share, steepest, { 1.0f, 0.0f, 0.5f, 0.0f });
+                ScatterRule made = rule(std::string("Models/black_alder/black_alder_") + kind.Name + ".gltf", spacing, kind.Share, steepest, layerShares);
                 made.FarthestDistance = farthest;
                 rules.push_back(made);
             }
         };
         const Alder grown[] = {
-            { "forest_01", 0.14f }, { "forest_02", 0.14f }, { "forest_03", 0.14f }, { "forest_04", 0.12f }, { "forest_05", 0.12f },
-            { "field_01", 0.03f }, { "field_02", 0.01f }, { "field_03", 0.03f }, { "field_04", 0.04f }, { "field_05", 0.04f },
+            { "forest_01", 0.17f }, { "forest_02", 0.17f }, { "forest_03", 0.17f }, { "forest_04", 0.14f }, { "forest_05", 0.14f },
+            { "field_01", 0.04f }, { "field_02", 0.02f }, { "field_03", 0.04f }, { "field_04", 0.055f }, { "field_05", 0.055f },
         };
-        const Alder young[] = { { "forest_06", 0.08f }, { "forest_07", 0.08f }, { "forest_08", 0.08f }, { "forest_09", 0.08f }, { "sapling_06", 0.05f } };
+        const Alder young[] = { { "forest_06", 0.03f }, { "forest_07", 0.03f }, { "forest_08", 0.03f }, { "forest_09", 0.03f }, { "sapling_06", 0.03f } };
         const Alder small[] = {
-            { "sapling_01", 0.05f }, { "sapling_02", 0.05f }, { "sapling_03", 0.05f }, { "sapling_04", 0.05f }, { "sapling_05", 0.05f },
-            { "seedling_01", 0.1f }, { "seedling_02", 0.1f },
+            { "sapling_01", 0.04f }, { "sapling_02", 0.04f }, { "sapling_03", 0.04f }, { "sapling_04", 0.04f }, { "sapling_05", 0.04f },
+            { "seedling_01", 0.08f }, { "seedling_02", 0.08f },
         };
-        alders(grown, 12.0f, 25.0f, 0.0f);
-        alders(young, 6.0f, 32.0f, 0.0f);
-        alders(small, 2.5f, 32.0f, 60.0f);
+        alders(grown, 7.0f, 28.0f, 0.0f, { 1.0f, 0.0f, 0.6f, 0.0f });
+        alders(young, 5.0f, 32.0f, 0.0f, { 1.0f, 0.0f, 0.6f, 0.0f });
+        alders(small, 2.5f, 32.0f, 60.0f, { 1.0f, 0.0f, 0.5f, 0.2f });
     }
     else if (isScattered)
     {
@@ -720,13 +740,15 @@ void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution
         grass.Density = bladesPerUnit;
         grass.FarthestDistance = grassDistance;
         grass.SteepestSlope = 35.0f;
-        grass.LayerShares = { 1.0f, 0.0f, 0.3f, 0.0f };
+
+        // Under a closed canopy little grass grows: most of it is out on the meadows.
+        grass.LayerShares = hasMeadows ? std::array<float, 4>{ 0.3f, 0.0f, 0.2f, 1.0f } : std::array<float, 4>{ 1.0f, 0.0f, 0.3f, 0.0f };
         terrain->SetGrass(grass);
     }
 
     if (savesAsAsset)
     {
-        const char* const layerNames[] = { "ForestFloor", "ForestRock", "ForestMud" };
+        const char* const layerNames[] = { "ForestFloor", "ForestRock", "ForestMud", "ForestMeadow" };
         SaveTerrainAsAsset(*terrain, layers, layerNames);
     }
 
