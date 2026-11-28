@@ -23,11 +23,16 @@ namespace Lynx
     // they are, so a level costs indices only.
     // Returns all levels, the given triangles first. A mesh too small to gain from more keeps that one.
     //
-    // So does a surface with cut-outs, which is leaves and needles. Making those simpler merges and
-    // flattens them away, each too small to count as an error, and the crown of a tree gets visibly barer
-    // with every level: measured on the Trees benchmark, with and without meshopt_SimplifyPrune.
-    // Foliage gets its levels from BuildFoliageLods instead.
-    std::vector<MeshLod> BuildLods(std::span<const Vertex> vertices, std::vector<uint32_t>& indices, bool hasCutOuts);
+    // This is not for leaves and needles: making those simpler merges and flattens them away, each too
+    // small to count as an error, and the crown of a tree gets visibly barer with every level (measured
+    // on the Trees benchmark, with and without meshopt_SimplifyPrune). Foliage gets its levels from
+    // BuildFoliageLods instead.
+    //
+    // A surface with cut-outs that is no foliage, a few large pieces like a sail or the moss on a
+    // trunk, is made simpler like any other, with keepsTextureInPlace: its shape is in its texture, so
+    // a vertex may not move across it. Without levels, the moss and stubs of one Megascans alder
+    // were 4,500 to 19,500 triangles however far away it stood, most of what a wood of them drew.
+    std::vector<MeshLod> BuildLods(std::span<const Vertex> vertices, std::vector<uint32_t>& indices, bool keepsTextureInPlace);
 
     // What a vertex of foliage knows about its leaf before it is packed, see LeafVertex.
     struct Leaf

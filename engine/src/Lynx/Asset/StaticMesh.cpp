@@ -100,7 +100,8 @@ namespace Lynx
         {
             OptimizeDrawOrder(submesh.Vertices, submesh.Indices);
             // A surface with cut-outs that is made of many separate pieces is foliage, and gets its levels
-            // by drawing fewer and larger leaves. Everything else gets them by making its surface simpler.
+            // by drawing fewer and larger leaves. Everything else gets them by making its surface simpler,
+            // with cut-outs kept where they are on it.
             const bool hasCutOuts = submesh.MaterialData.Mode == AlphaMode::Mask;
             Foliage foliage;
             if (hasCutOuts)

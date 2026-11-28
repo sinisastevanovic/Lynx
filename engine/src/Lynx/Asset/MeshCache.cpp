@@ -18,7 +18,8 @@ namespace Lynx
         // 6: a vertex of foliage knows from which level on it moves, not its whole piece.
         // 7: a submesh can hold how its vertices move in the wind.
         // 8: a material says whether its metallic-roughness picture holds occlusion.
-        constexpr uint32_t s_MeshVersion = 8;
+        // 9: a surface with cut-outs that is no foliage has levels of detail.
+        constexpr uint32_t s_MeshVersion = 9;
         constexpr uint32_t s_MeshMagicNumber = 0x4d43584c; // "LXCM"
 
         // More than any mesh has. A damaged file that claims more is refused before memory is reserved for it.

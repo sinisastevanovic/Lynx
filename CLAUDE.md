@@ -244,7 +244,11 @@ build\bin\Debug\LynxSandboxGame.exe
   already is. Grown about its middle, a piece longer than a leaf stuck out of the crown as a spike.
   `LodSettings::LeafPixels` says
   how large a leaf may be on screen. An entry of the list of drawn instances holds the level in the lowest
-  byte of its second number. A surface with cut-outs of few pieces, like a sail, keeps its one level.
+  byte of its second number. A surface with cut-outs of few pieces, like a sail or the moss on a trunk, is no foliage and gets
+  levels like a solid mesh, with its texture coordinates counted in what a level may change
+  (`keepsTextureInPlace`), because its shape is in its texture. Until 28 November 2026 it kept its one
+  level: the moss and stubs of a Megascans alder were 4,500 to 19,500 triangles at any distance,
+  half of all the Alderwood drew (19.1 ms a frame with, 11.1 without), and Dense is 45 % faster for it.
 - **Foliage shading.** Leaves and needles, the submeshes that have foliage levels, are lit by shaders of
   their own (`Foliage.slang`, `FoliageEditor.slang`, `MeshDrawKind::IsFoliage`, a second pipeline of the
   forward pass). What only foliage does is a module of its own, `FoliageShading.slang`: `foliageSurface`

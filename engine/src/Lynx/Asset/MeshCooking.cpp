@@ -44,21 +44,40 @@ namespace Lynx
         // A level that keeps more than this share of the triangles of the one before is not kept: the
         // mesh cannot be made simpler in a way that pays.
         constexpr float LargestShareOfTriangles = 0.75f;
+
+        // What moving a vertex across the whole texture counts for, next to moving it across the whole
+        // mesh, where the texture cuts the surface's shape out.
+        constexpr float TextureWeight = 2.0f;
     }
 
-    std::vector<MeshLod> BuildLods(std::span<const Vertex> vertices, std::vector<uint32_t>& indices, bool hasCutOuts)
+    std::vector<MeshLod> BuildLods(std::span<const Vertex> vertices, std::vector<uint32_t>& indices, bool keepsTextureInPlace)
     {
         std::vector<MeshLod> lods;
         lods.push_back({ 0, static_cast<uint32_t>(indices.size()), 0.0f });
-        if (hasCutOuts || indices.size() / 3 < FewestTrianglesForLods)
+        if (indices.size() / 3 < FewestTrianglesForLods)
             return lods;
 
         const float* positions = &vertices.front().Position.x;
 
         // The normal counts in what removing a vertex costs, so that a level keeps its shading and not
         // only its shape.
-        const float* normals = &vertices.front().Normal.x;
-        const float normalWeights[3] = { 0.5f, 0.5f, 0.5f };
+        const float* attributes = &vertices.front().Normal.x;
+        size_t attributeStride = sizeof(Vertex);
+        const float weights[5] = { 0.5f, 0.5f, 0.5f, TextureWeight, TextureWeight };
+        size_t attributeCount = 3;
+
+        // So do the texture coordinates where the texture cuts the surface's shape out. They do not
+        // lie next to the normal in a vertex, so both are copied out.
+        std::vector<float> normalsAndTextureCoordinates;
+        if (keepsTextureInPlace)
+        {
+            attributeCount = 5;
+            attributeStride = attributeCount * sizeof(float);
+            normalsAndTextureCoordinates.reserve(vertices.size() * attributeCount);
+            for (const Vertex& vertex : vertices)
+                normalsAndTextureCoordinates.insert(normalsAndTextureCoordinates.end(), { vertex.Normal.x, vertex.Normal.y, vertex.Normal.z, vertex.TexCoord.x, vertex.TexCoord.y });
+            attributes = normalsAndTextureCoordinates.data();
+        }
 
         const unsigned int options = 0;
 
@@ -78,7 +97,7 @@ namespace Lynx
             float relativeError = 0.0f;
             level.resize(previous.size());
             const size_t indexCount = meshopt_simplifyWithAttributes(level.data(), previous.data(), previous.size(), positions, vertices.size(), sizeof(Vertex),
-                normals, sizeof(Vertex), normalWeights, 3, nullptr, targetIndexCount, 1.0f, options, &relativeError);
+                attributes, attributeStride, weights, attributeCount, nullptr, targetIndexCount, 1.0f, options, &relativeError);
             const bool isTooCoarse = indexCount / 3 < FewestTrianglesOfALod;
             const bool savesTooLittle = static_cast<float>(indexCount) > static_cast<float>(previous.size()) * LargestShareOfTriangles;
             if (isTooCoarse || savesTooLittle)
