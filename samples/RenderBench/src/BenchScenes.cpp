@@ -538,7 +538,7 @@ namespace
 }
 
 void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution, bool throughFile, bool isScattered, bool savesAsAsset,
-    float grassSpacing, float bladesPerUnit, float grassDistance, TreeModels trees)
+    float bladesPerUnit, float grassDistance, TreeModels trees)
 {
     // Hills from seven layers of noise, each twice as fine and half as high as the one before.
     const float highest = 0.12f * static_cast<float>(resolution);
@@ -654,7 +654,7 @@ void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution
         ScatterRule made;
         made.Mesh = assetManager.GetProjectAsset<StaticMesh>(path, AssetLoadMode::Blocking);
         if (!made.Mesh)
-            LX_ERROR("RenderBench: cannot load {0}. The conifers and the grass are fetched by tools/fetch-polyhaven.ps1, the alders are made by tools/convert-megascans-tree.py.", path);
+            LX_ERROR("RenderBench: cannot load {0}. The conifers are fetched by tools/fetch-polyhaven.ps1, the alders are made by tools/convert-megascans-tree.py.", path);
         made.Spacing = spacing;
         made.Density = density;
         made.SteepestSlope = steepest;
@@ -706,30 +706,6 @@ void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution
         rules.push_back(rule("Models/fir_sapling_medium/fir_sapling_medium_b.gltf", 6.0f, 0.2f, 32.0f, { 1.0f, 0.0f, 1.0f, 0.0f }));
     }
 
-    // Grass: the clumps of one model share their places, the small ones most of them. A clump is
-    // from 28 to 6,422 triangles, so how often each stands decides what the grass costs: this mix
-    // comes to about 300 triangles a place.
-    if (grassSpacing > 0.0f)
-    {
-        struct Clump
-        {
-            const char* Name;
-            float Share;
-        };
-        const Clump clumps[] = {
-            { "tiny_a", 0.08f }, { "tiny_b", 0.08f }, { "tiny_c", 0.08f }, { "tiny_d", 0.08f }, { "tiny_e", 0.08f }, { "tiny_f", 0.08f },
-            { "tall_a", 0.12f }, { "tall_b", 0.12f }, { "tall_c", 0.12f },
-            { "small_a", 0.06f }, { "small_b", 0.06f }, { "mid_b", 0.03f }, { "large_b", 0.01f },
-        };
-        for (const Clump& clump : clumps)
-        {
-            ScatterRule grass = rule(std::string("Models/grass_medium_01/grass_medium_01_") + clump.Name + ".gltf", grassSpacing, clump.Share, 35.0f, { 1.0f, 0.0f, 0.3f, 0.0f });
-            grass.SmallestSize = 0.8f;
-            grass.LargestSize = 1.4f;
-            grass.FarthestDistance = grassDistance;
-            rules.push_back(grass);
-        }
-    }
     if (!rules.empty())
         terrain->SetScatterRules(rules);
 

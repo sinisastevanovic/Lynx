@@ -132,12 +132,11 @@ void CreateTrees(Scene& scene, AssetManager& assetManager, uint32_t count, Trees
 // With savesAsAsset the terrain and its layers' materials are also written into the project, as
 // assets/Terrains/Forest.lxterrain and three .lxmat files, for a scene to use without this code and
 // for the editor's panels to change. Their handles start at 7700000000000000001.
-// With a grassSpacing above zero, clumps of grass as meshes stand on the forest floor that far apart.
-// With bladesPerUnit above zero, grass grows there as blades the GPU makes, that many a square unit
-// (TerrainGrass). Both are drawn up to grassDistance.
+// With bladesPerUnit above zero, grass grows on the forest floor as blades the GPU makes, that many a
+// square unit (TerrainGrass), drawn up to grassDistance.
 // trees says what a scattered terrain is a forest of.
 void CreateTerrain(Scene& scene, AssetManager& assetManager, uint32_t resolution, bool throughFile, bool isScattered, bool savesAsAsset,
-    float grassSpacing, float bladesPerUnit, float grassDistance, TreeModels trees = TreeModels::Conifers);
+    float bladesPerUnit, float grassDistance, TreeModels trees = TreeModels::Conifers);
 
 // Lifts or lowers the scene's main camera to the given height above the terrain, wherever it is over
 // it. A benchmark's camera path can then walk over ground whose heights it does not know: the path

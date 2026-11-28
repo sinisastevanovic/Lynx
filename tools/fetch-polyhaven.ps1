@@ -31,7 +31,7 @@
     tools/fetch-polyhaven.ps1 -Asset fir_sapling_medium, grass_medium_01 -Texture rock_face_03
 #>
 param(
-    [string[]]$Asset = @('fir_sapling_medium', 'fir_tree_01', 'pine_tree_01', 'grass_medium_01'),
+    [string[]]$Asset = @('fir_sapling_medium', 'fir_tree_01', 'pine_tree_01'),
     [string[]]$Texture = @('forest_ground_04', 'rock_face_03', 'brown_mud_leaves_01', 'leafy_grass'),
     [string]$Resolution = '2k',
     [string]$Destination = (Join-Path $PSScriptRoot '..\samples\RenderBench\assets\Models'),

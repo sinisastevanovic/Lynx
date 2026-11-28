@@ -387,7 +387,7 @@ build\bin\Debug\LynxSandboxGame.exe
   thread), each a patch of the component, and drops those more than two squares beyond. So a square is
   there before it is seen. The viewer is the editor's camera, or the game's main one. Rules with and
   without a distance do not share their places with each other. Grass was tried this way first, as
-  clumps of meshes (a benchmark's `Grass=<units between two clumps>`): 100 clumps a m² cost 9.6 ms
+  clumps of meshes: 100 clumps a m² cost 9.6 ms
   and still showed the ground, which is why grass is blades now.
 - **Grass.** Step 3.14 of Renderer V2. Grass is single blades that no one stores: the GPU makes those
   around the camera anew in every frame and draws them, after "Procedural Grass in Ghost of Tsushima"
