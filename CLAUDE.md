@@ -582,7 +582,11 @@ build\bin\Debug\LynxSandboxGame.exe
   gives the ground's height anywhere. "Show colliders" draws the triangles around the camera. A benchmark with
   `TerrainBalls=<count>` drops balls onto the terrain and shoots rays at it, and writes what it found to the log.
   Bodies made after a scene started exist from the next physics step on, and physics stands still while a
-  benchmark warms up.
+  benchmark warms up. The ground is a surface without thickness: a small body that moves farther in a step
+  than it is thick is past it between two steps and falls for good, which a solid floor never showed. So a
+  rigid body is swept along its way unless it says otherwise (`RigidBodyComponent::MotionQuality`,
+  continuous by default since 30 November 2026). The sandbox game's `Scenes/TerrainWalk.lxscene`
+  (`LynxSandboxGame.exe TerrainWalk.lxproj`) is its player and a bottle on a terrain, to walk on by hand.
 - **Lit surfaces.** Everything that is lit calls `lightOn(surface, pixel)` in `StandardShading.slang` with a
   `LitSurface` (position, normals, colour, metalness, roughness): the sun, its shadow, the sky. The view modes
   are `shownInPlaceOfLight` and `inLightAlone` next to it. A new kind of surface, like terrain, fills in a

@@ -19,7 +19,14 @@ namespace Lynx
         float LinearDamping = 0.05f;
         float AngularDamping = 0.05f;
         float GravityFactor = 1.0f;
-        MotionQuality MotionQuality = MotionQuality::Discrete;
+
+        // Continuous unless said otherwise: a body is then swept along its way in every step and
+        // cannot skip what lies in it. A terrain is a surface without thickness, and a small body
+        // that falls onto it is past it between two steps: a bottle 20 cm thin, dropped from 4
+        // units, fell through (30 November 2026). It costs a little more per moving body, which
+        // counts only with very many: those can be set to discrete. A body that never moves
+        // does not care.
+        MotionQuality MotionQuality = MotionQuality::Continuous;
         uint8_t Layer = CollisionLayer::Static;
         
         BodyId BodyId = INVALID_BODY;
