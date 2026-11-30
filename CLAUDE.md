@@ -243,7 +243,9 @@ build\bin\Debug\LynxSandboxGame.exe
   knows the level from which it moves outwards, which is when the usual leaf has grown out to where the vertex
   already is. Grown about its middle, a piece longer than a leaf stuck out of the crown as a spike.
   `LodSettings::LeafPixels` says
-  how large a leaf may be on screen. An entry of the list of drawn instances holds the level in the lowest
+  how large a leaf may be on screen, 16 pixels (8 until 30 November 2026: at 16 crowns look the same
+  from afar, needles a little coarser close by, and Trees went from 11.1 to 4.6 ms a frame, Alderwood
+  from 11.2 to 8.9. The noise of a moving picture is the same at either). An entry of the list of drawn instances holds the level in the lowest
   byte of its second number. A surface with cut-outs of few pieces, like a sail or the moss on a trunk, is no foliage and gets
   levels like a solid mesh, with its texture coordinates counted in what a level may change
   (`keepsTextureInPlace`), because its shape is in its texture. Until 28 November 2026 it kept its one

@@ -129,7 +129,11 @@ namespace Lynx
 
         // Foliage is drawn with fewer and larger leaves once a leaf is at most this large on screen, in
         // pixels, and with half as many again every time the leaves have grown back to that size.
-        float LeafPixels = 8.0f;
+        // It was 8 until 30 November 2026. At 16 a crown of twig cards looks the same and one of
+        // needles a little coarser from close by, and a third to a half fewer triangles are drawn:
+        // Trees 11.1 to 4.6 ms a frame, Alderwood 11.2 to 8.9, Forest 6.2 to 5.2. What flickers
+        // while the camera moves is the same at either: that is the edges, not how many leaves.
+        float LeafPixels = 16.0f;
 
         // How many levels coarser than for the camera a mesh is drawn into the shadow map.
         uint32_t ShadowBias = 1;
