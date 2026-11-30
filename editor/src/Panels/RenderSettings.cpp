@@ -162,6 +162,9 @@ namespace Lynx
                     ImGui::SliderFloat("Share between pixels", &temporal.BetweenPixelsShare, 0.0f, 1.0f);
                     ImGui::SetItemTooltip("How much a frame counts where the history is read halfway between pixels. Higher keeps what moves sharper and its edges rougher. 0 makes no difference.");
 
+                    ImGui::SliderFloat("Calm in grass and leaves", &temporal.BusyCalm, 0.0f, 1.0f);
+                    ImGui::SetItemTooltip("Takes that share back where the colours around a pixel differ much. Higher is less noise in grass and trees while the camera moves, and softer there. 0 for none.");
+
                     ImGui::SliderFloat("History time when still", &temporal.StillHistoryTime, 0.02f, 2.0f, "%.2f s");
                     ImGui::SetItemTooltip("The same for a pixel that stands still. Longer flickers less on thin things and follows a change of light later.");
 

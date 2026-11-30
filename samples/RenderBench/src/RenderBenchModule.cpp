@@ -65,6 +65,7 @@ public:
         temporal.Sharpness = static_cast<float>(settings.Parameter("TaaSharpness", temporal.Sharpness));
         temporal.DepthTolerance = static_cast<float>(settings.Parameter("TaaDepthTolerance", temporal.DepthTolerance));
         temporal.BetweenPixelsShare = static_cast<float>(settings.Parameter("TaaBetweenPixelsShare", temporal.BetweenPixelsShare));
+        temporal.BusyCalm = static_cast<float>(settings.Parameter("TaaBusyCalm", temporal.BusyCalm));
         temporal.SteadyTextures = settings.Parameter("TaaSteadyTextures", temporal.SteadyTextures ? 1.0 : 0.0) > 0.0;
         temporal.StillBoxScale = static_cast<float>(settings.Parameter("TaaStillBoxScale", temporal.StillBoxScale));
         temporal.VariesNoise = settings.Parameter("TaaVariesNoise", temporal.VariesNoise ? 1.0 : 0.0) > 0.0;

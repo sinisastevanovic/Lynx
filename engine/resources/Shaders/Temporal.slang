@@ -21,6 +21,13 @@ static const float speedOfTheNarrowBox = 0.5;
 // for the little that keeps the jitter from showing (Karis, 2014, and the reactive mask of FSR 2).
 static const float shareWhereSeeThrough = 0.9;
 
+// How much the brightness around a pixel differs, as its range over its sum, from where the pixel
+// begins to count as busy to where it fully does, see busyCalm. Measured on 30 November 2026 between
+// 0.15 to 0.4, which blurs the Motion benchmark as much as no extra share at all, and 0.4 to 0.8,
+// which leaves a third more of the meadow's noise.
+static const float leastBusyContrast = 0.25;
+static const float busiestContrast = 0.6;
+
 // Have to match TemporalPass.cpp.
 static const uint noTexture = 0xFFFFFFFF;
 static const uint modeAccumulate = 0;
@@ -82,6 +89,10 @@ struct TemporalConstants
     // Resolving: where the texture table has the picture of how much of every pixel is see-through,
     // or noTexture in a frame that drew nothing see-through.
     uint reactiveTexture;
+
+    // Resolving: how much of betweenPixelsShare is taken back where the colours around a pixel
+    // differ much, from 0 to 1.
+    float busyCalm;
 };
 [vk::push_constant] ConstantBuffer<TemporalConstants> constants;
 
@@ -274,7 +285,15 @@ void resolve(int2 pixel)
     // places of the jitter weigh in, and the less a needle that is hit in some frames and missed in
     // others flickers.
     float2 betweenPixels = abs(frac(historyUv * size) - 0.5) * 2.0;
-    float leastMoving = lerp(constants.currentWeight, max(constants.currentWeight, constants.betweenPixelsShare), max(betweenPixels.x, betweenPixels.y));
+    //
+    // Not where the colours around the pixel differ much, which is grass, leaves and needles in
+    // front of something else: there a frame is one sample of something finer than a pixel, and
+    // letting it count for half shows as noise all over a meadow while the camera moves. What the
+    // blur takes away there is detail the frame only had by chance. A texture on a wall, whose
+    // colours differ little from one pixel to the next, keeps its sharpness.
+    float contrast = (boxHighest.x - boxLowest.x) / (boxHighest.x + boxLowest.x + 0.0001);
+    float busy = smoothstep(leastBusyContrast, busiestContrast, contrast) * constants.busyCalm;
+    float leastMoving = lerp(constants.currentWeight, max(constants.currentWeight, constants.betweenPixelsShare * (1.0 - busy)), max(betweenPixels.x, betweenPixels.y));
     float leastShare = lerp(min(constants.stillWeight, constants.currentWeight), leastMoving, moving);
     if (constants.reactiveTexture != noTexture)
         leastShare = max(leastShare, shareWhereSeeThrough * textures[constants.reactiveTexture].Load(int3(pixel, 0)).r);

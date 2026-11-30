@@ -350,6 +350,16 @@ namespace Lynx
         // to 86 % of its fine detail, with 0.5 it keeps 94 to 101 % and is nearer to those pictures.
         float BetweenPixelsShare = 0.5f;
 
+        // How much of that is taken back where the colours around a pixel differ much, from 0 to 1:
+        // in grass, leaves and needles, where a frame is one sample of something finer than a pixel
+        // and counting it for half shows as noise while the camera moves. Measured on the Alderwood
+        // on 30 November 2026, as what differs between two runs whose jitter is a frame apart, in
+        // steps of 255, with the fine detail the moving meadow keeps: 9.1 and 95 % at zero, 8.0 and
+        // 86 % at a quarter, 6.8 and 77 % at a half, 5.2 and 64 % at one. The picture at rest has
+        // 2.3. A half is also the one nearest to a picture of 64 samples a pixel, and the Motion
+        // benchmark keeps 88 % of its detail with it in place of 90 %. Zero for none of it.
+        float BusyCalm = 0.5f;
+
         // The same for a pixel that stands still, which can take longer. Longer flickers less on what
         // is thinner than a pixel and follows a change of light later. Measured on the Trees benchmark
         // held still: 0.5 s with a box four times as wide flickers a third as much as 0.16 s.

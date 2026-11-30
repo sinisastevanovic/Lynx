@@ -55,6 +55,10 @@ namespace Lynx
             float StillBoxScale;
             float StillWeight;
             uint32_t ReactiveTexture;
+            float BusyCalm;
+
+            // Slang rounds the size up to a multiple of its largest member, which is eight bytes.
+            float Padding;
         };
 
         constexpr uint32_t NoTexture = ~0u;
@@ -252,6 +256,7 @@ namespace Lynx
         push.DepthTolerance = std::max(settings.DepthTolerance, 0.0f);
         push.BetweenPixelsShare = std::clamp(settings.BetweenPixelsShare, 0.0f, 1.0f);
         push.StillBoxScale = std::max(settings.StillBoxScale, 1.0f);
+        push.BusyCalm = std::clamp(settings.BusyCalm, 0.0f, 1.0f);
         push.ReactiveTexture = renderData.WroteReactive ? renderData.SceneReactiveIndex : NoTexture;
 
         if (m_WasAccumulating)

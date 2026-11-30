@@ -189,6 +189,14 @@ build\bin\Debug\LynxSandboxGame.exe
   `Scene.slang`), so their patterns stand still: a new shader that reads a colour texture should do the
   same, and read what decides a cut-out with the jittered coordinates. Terrain reads its layers and
   heights that way too.
+  Where the colours around a pixel differ much, in grass, leaves and needles, half of that extra
+  share of the frame is taken back (`BusyCalm`, "Calm in grass and leaves" in the panel,
+  `TaaBusyCalm` in a benchmark): a frame is one sample of something finer than a pixel there, and
+  counting it for half showed as noise all over a meadow while the camera moved. It is a trade of
+  noise against blur in those places, see the numbers at the setting. The noise of a moving picture
+  is measured as what differs between two runs whose jitter is a frame apart (`JitterLength=8` and
+  `9`, with `taa-score.ps1 -Still`), with `Exposure=<number>` fixed: against a picture of 64 samples
+  the automatic exposure settles elsewhere, and that difference drowns the rest.
   What is drawn by chance per pixel, like the grain in a soft shadow's edge, adds `scene.noiseShift` to the
   pixel's place: it changes every frame while frames are put together, so the grain averages away, and is
   zero otherwise, so that the grain at least stands still (`VariesNoise`).
