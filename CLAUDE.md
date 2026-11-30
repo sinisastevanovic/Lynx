@@ -9,7 +9,7 @@ structure is heading, and "Toward the target design" the order of the steps.
 
 Renderer work follows its own plan, Renderer V2: https://claude.ai/artifact/SShPW5mVGsxRJYgqVdASKj
 It is the main line of work. Read its "Decisions" and "Status" sections before touching the renderer, and tick off
-the steps of the stage in work as they land. Stages 1 and 2 are complete. The non-renderer steps of the review are paused meanwhile.
+the steps of the stage in work as they land. Stages 1 to 3 are complete (stage 3 on 30 November 2026). The non-renderer steps of the review are paused meanwhile.
 
 ## Repositories
 
